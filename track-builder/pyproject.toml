@@ -1,0 +1,10 @@
+[project]
+name = "track-builder"
+version = "0.1.0"
+description = "Offline track data pipeline: OSM layout + Wallonia lidar DEM -> track JSON"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.12",
+  "requests>=2.31",
+]
