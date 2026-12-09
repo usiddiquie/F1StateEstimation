@@ -10,6 +10,14 @@ Run from the repository root:
 uv run --project track-builder python track-builder/build_track.py spa
 ```
 
+To look at a built track in 3D, with the start/finish line and named corners labelled:
+
+```bash
+uv run --project track-builder python track-builder/plot_track.py spa
+```
+
+Add `--terrain` to draw the surrounding hills, `--exaggeration N` to change the vertical stretch (default 3), and `--out file.png` to save an image instead of opening a window. Labels are placed so they don't overlap in the starting view; if you rotate the plot, they may overlap.
+
 ## What it does
 
 1. **Layout:** downloads the circuit from OpenStreetMap (Overpass API), drops the pit lane, and joins the road segments into one closed loop in the driving direction.
