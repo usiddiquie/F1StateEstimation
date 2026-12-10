@@ -5,9 +5,10 @@ estimation demo: the car will carry a lidar and an IMU, and Bayes filters will
 estimate its state (later, SLAM).
 
 Current stage: **a car with its own dynamics, driven round the racing line by a
-path-following controller**. You can change the road's grip, and whether the
-controller knows about it, and watch how well it holds the line. Sensors and
-filters come next.
+path-following controller, carrying an IMU, wheel speed sensors and a 2D
+lidar**. You can change the road's grip, and whether the controller knows about
+it, and each sensor's noise. The filters that estimate the car's state from the
+sensors come next.
 
 ## Running it
 
@@ -59,6 +60,28 @@ is 0.8, it runs wide at most corners, hits walls and takes about 3:54.
   plus PI. It reads a `StateEstimate`, which is the true state for now and will
   be a filter's estimate later.
 
+## The sensors
+
+All in `src/sim/sensors/`, sampled as the simulation runs (`SensorSuite`). Each
+has its own seeded noise, so a run repeats exactly. Every reading also carries
+its noise-free values, for the plots and for judging filters later; a filter
+must not read them.
+
+| Sensor | Rate | Measures | Errors |
+|---|---|---|---|
+| IMU (`imu.ts`) | 100 Hz | specific force (everything but gravity: reads +9.81 up when parked, feels slopes and camber) and roll, pitch and yaw rates, in the car frame | white noise, plus a bias per axis that starts random and slowly wanders |
+| Wheel speeds (`wheelSpeeds.ts`) | 100 Hz | speed of each of the four wheels along the direction it points; the left/right difference gives the yaw rate too | white noise, plus a fixed scale error per wheel (tyre radius) |
+| Lidar (`lidar.ts`) | 10 Hz | range to the barrier walls along 360 horizontal beams, up to 80 m | range noise, dropped beams |
+
+The lidar is 2D: it sees the walls' road-facing surfaces in the plane of the
+road and nothing else. On long straights the walls look the same everywhere, so
+a scan says where the car is across the track but not how far along it: a
+problem the filters will have to live with.
+
+In the browser, the Sensors folder of the panel shows the lidar hits (and
+beams), live plots of sensor readings against the truth (top left), and each
+sensor's noise.
+
 ## How the code is organised
 
 The split that matters: **`src/sim` never imports three.js**. It's the
@@ -78,7 +101,9 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/sim/world.ts` | `createWorld(json)`: builds all of the above |
 | `src/sim/vehicle/` | Car parameters, tyre model, road surface under the car, dynamics, wall collisions |
 | `src/sim/control/` | Speed profile and path-following controller |
-| `src/sim/simulation.ts` | Steps car and controller, times laps, keeps per-lap stats |
+| `src/sim/sensors/` | IMU, wheel speed and lidar models, and `SensorSuite`, which samples them |
+| `src/sim/random.ts` | Seeded random numbers for sensor noise |
+| `src/sim/simulation.ts` | Steps car, controller and sensors, times laps, keeps per-lap stats |
 | `scripts/run-laps.ts` | `npm run laps`: the simulation without graphics |
 | `src/render/frame.ts` | Converts simulation coordinates to three.js coordinates |
 | `src/render/roadMesh.ts`, `barrierMesh.ts`, `platformMesh.ts` | Mesh builders |
@@ -86,7 +111,8 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/render/lighting.ts`, `view.ts` | Sun and sky light, shadows, camera, controls, ambient occlusion |
 | `src/render/carMesh.ts`, `racingLineMesh.ts` | The car (steering, rolling wheels) and the racing line on the road |
 | `src/render/cameraRig.ts` | Chase, orbit and free camera |
-| `src/ui/` | Control panel (lil-gui) and HUD |
+| `src/render/lidarView.ts` | The latest lidar scan: hits as dots, optionally the beams |
+| `src/ui/` | Control panel (lil-gui), HUD, live sensor plots |
 | `src/main.ts` | Loads the track, runs the simulation in real time and draws it |
 
 ## Coordinates
