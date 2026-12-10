@@ -46,7 +46,7 @@ export class CarMesh {
     tyreGeometry.rotateX(Math.PI / 2);
     const hubGeometry = new THREE.CylinderGeometry(WHEEL_RADIUS * 0.6, WHEEL_RADIUS * 0.6, WHEEL_WIDTH + 0.01, 24, 1);
     hubGeometry.rotateX(Math.PI / 2);
-    const track = p.width / 2 - WHEEL_WIDTH / 2; // wheels outside the body, flush with the car's width
+    const track = p.trackWidth / 2; // wheels outside the body
     for (const [x, isFront] of [[p.cgToFront, true], [-p.cgToRear, false]] as const) {
       for (const z of [-track, track]) {
         const pivot = new THREE.Group(); // steers (front only)

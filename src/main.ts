@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CameraRig } from "./render/cameraRig";
 import { CarMesh } from "./render/carMesh";
+import { LidarView } from "./render/lidarView";
 import { SceneFrame } from "./render/frame";
 import { buildRacingLineMesh } from "./render/racingLineMesh";
 import { buildTrackScene } from "./render/trackScene";
@@ -10,6 +11,8 @@ import type { TrackJSON } from "./sim/trackData";
 import { createWorld } from "./sim/world";
 import { buildControls, type PlaybackState } from "./ui/controls";
 import { Hud } from "./ui/hud";
+import { addSensorControls } from "./ui/sensorControls";
+import { SensorPlots } from "./ui/sensorPlots";
 
 async function main() {
   const json = (await (await fetch("/tracks/spa.json")).json()) as TrackJSON;
@@ -36,9 +39,17 @@ async function main() {
   const rig = new CameraRig(view);
   rig.setMode("chase");
 
+  const lidarView = new LidarView(world, frame, sim.sensors.lidar.config.beams);
+  view.scene.add(lidarView.group);
+
   const state: PlaybackState = { timeScale: 1, paused: false };
-  buildControls(sim, rig, state, resetCar);
   const hud = new Hud(document.body);
+  const plots = new SensorPlots(document.body, sim);
+  const gui = buildControls(sim, rig, state, () => {
+    resetCar();
+    plots.clear();
+  });
+  addSensorControls(gui, sim.sensors, lidarView, plots);
 
   // real-time stepping: run as many fixed physics steps as the frame's time covers
   let owed = 0;
@@ -52,7 +63,9 @@ async function main() {
     }
     carMesh.update(sim.car, Math.hypot(sim.car.x - x0, sim.car.y - y0));
     rig.update(carMesh.group.position, sim.car.yaw, dt);
+    lidarView.update(sim.sensors.latest.lidar, sim.car.z);
     hud.update(sim, state.timeScale, state.paused);
+    plots.draw();
   });
 
   // in development, expose the main objects to the browser console for poking around;
@@ -67,7 +80,7 @@ async function main() {
       view.camera.position.copy(target).add(new THREE.Vector3(...offset));
       view.controls.update();
     };
-    Object.assign(window, { THREE, view, world, frame, sim, rig, state, racingLine, lookAt });
+    Object.assign(window, { THREE, view, world, frame, sim, rig, state, racingLine, lidarView, plots, lookAt });
   }
 }
 
