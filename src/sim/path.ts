@@ -13,6 +13,11 @@ export interface PathPoint {
   kappa: number;
   /** dz/ds, positive = uphill */
   grade: number;
+  /**
+   * d(grade)/ds, averaged over about 40 m [1/m]: positive in a dip (a car is
+   * pressed down), negative over a crest (it goes light)
+   */
+  verticalCurvature: number;
 }
 
 export interface PathSamples {
@@ -54,6 +59,7 @@ export class ClosedPath {
   readonly heading: readonly number[];
   readonly kappa: readonly number[];
   readonly grade: readonly number[];
+  readonly verticalCurvature: readonly number[];
 
   constructor(samples: PathSamples, ds: number) {
     this.x = samples.x;
@@ -65,6 +71,11 @@ export class ClosedPath {
     this.ds = ds;
     this.length = this.n * ds;
     this.grade = samples.grade ?? centralDifference(samples.z, ds);
+    // The second derivative of lidar heights is noisy: single samples can show a
+    // crest of 50 m radius that would launch a car at 80 km/h. A car's wheelbase
+    // and suspension average over a few tens of metres, so we do too.
+    const halfWindow = Math.max(1, Math.round(VERTICAL_SMOOTHING / 4 / ds));
+    this.verticalCurvature = boxSmooth(boxSmooth(centralDifference(this.grade, ds), halfWindow), halfWindow);
   }
 
   /** Wrap any distance into [0, length). */
@@ -111,11 +122,13 @@ export class ClosedPath {
     const dy = d00 * Y[i0] + d10 * h * t0y + d01 * Y[i1] + d11 * h * t1y;
     const dz = d00 * Z[i0] + d10 * h * G[i0] + d01 * Z[i1] + d11 * h * G[i1];
 
+    const lerp = (a: readonly number[]) => a[i0] + (a[i1] - a[i0]) * u;
     return {
       s, x, y, z,
       heading: Math.atan2(dy, dx),
-      kappa: this.kappa[i0] + (this.kappa[i1] - this.kappa[i0]) * u,
+      kappa: lerp(this.kappa),
       grade: dz / h,
+      verticalCurvature: lerp(this.verticalCurvature),
     };
   }
 
@@ -165,6 +178,19 @@ export class ClosedPath {
 /** Unit vector pointing to the left of a direction of travel. */
 export function leftNormal(heading: number): [number, number] {
   return [-Math.sin(heading), Math.cos(heading)];
+}
+
+/** Length over which vertical curvature is averaged [m]. */
+const VERTICAL_SMOOTHING = 40;
+
+/** Moving average of a periodic sequence over 2·halfWidth + 1 samples. */
+function boxSmooth(v: readonly number[], halfWidth: number): number[] {
+  const n = v.length;
+  return v.map((_, i) => {
+    let sum = 0;
+    for (let k = -halfWidth; k <= halfWidth; k++) sum += v[(i + k + n) % n];
+    return sum / (2 * halfWidth + 1);
+  });
 }
 
 /** Slope of a periodic sequence, by central differences. */

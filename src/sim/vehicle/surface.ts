@@ -69,13 +69,11 @@ export class TrackSurface implements Surface {
     const gradY = p.grade * ty + across * tx;
     const edge = Math.max(-p.widthRight, Math.min(p.widthLeft, pr.lateral));
     const z = roadHeightAt(p, edge) - (onRoad ? 0 : LAYOUT.groundSink);
-    // grade change per metre along the track, seen along the car's own direction
-    const h = 1.0;
-    const dGrade = (this.track.at(pr.s + h).grade - this.track.at(pr.s - h).grade) / (2 * h);
+    // the track's dips and crests, seen along the car's own direction
     const along = Math.cos(heading - p.heading);
     return {
       z, gradX, gradY,
-      verticalCurvature: dGrade * along * along,
+      verticalCurvature: p.verticalCurvature * along * along,
       grip: this.roadGrip * (onRoad ? 1 : this.grassFactor),
       onRoad,
       hint: pr.s,

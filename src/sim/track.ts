@@ -38,6 +38,7 @@ export class Track extends ClosedPath {
       s: k * this.ds,
       x: c.x[k], y: c.y[k], z: c.z[k],
       heading: c.heading[k], kappa: c.kappa[k], bank: c.bank[k], grade: c.grade[k],
+      verticalCurvature: this.verticalCurvature[k],
       widthLeft: c.widthLeft[k], widthRight: c.widthRight[k],
     };
   }
