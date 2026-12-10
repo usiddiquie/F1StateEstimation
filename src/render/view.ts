@@ -1,21 +1,37 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { Lighting } from "./lighting";
 
 /**
- * Renderer, camera and orbit controls, sized to the window.
+ * Renderer, camera, orbit controls, lighting and post-processing.
  *
  * Left-drag rotates, right-drag pans, scroll zooms.
+ *
+ * Rendering goes through an effect composer: the scene is drawn, then ambient
+ * occlusion (GTAO) darkens creases and contact points, which is what makes an
+ * all-white scene readable.
  */
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
+  readonly lighting: Lighting;
+  private readonly composer: EffectComposer;
+  private readonly ao: GTAOPass;
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; // softened by shadow.radius
+    // keeps white surfaces white instead of greying them like filmic curves do
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(0xdde2e8);
@@ -23,6 +39,14 @@ export class View {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.49; // don't go under the ground
+    this.lighting = new Lighting(this.scene);
+
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.ao = new GTAOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
+    this.ao.blendIntensity = 0.8;
+    this.composer.addPass(this.ao);
+    this.composer.addPass(new OutputPass());
 
     window.addEventListener("resize", () => this.resize());
   }
@@ -31,6 +55,7 @@ export class View {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.setSize(window.innerWidth, window.innerHeight);
   }
 
   /** Point the camera at `target` from a distance, looking down at an angle. */
@@ -40,11 +65,30 @@ export class View {
     this.controls.update();
   }
 
+  /**
+   * Adjust everything that depends on how far the camera is from what it looks at.
+   *
+   * The near clipping plane moves out as the camera pulls back. Depth precision
+   * depends on the near plane, and the ground sits only 10 cm under the road, so
+   * a fixed small near plane would make road and ground flicker when seen from
+   * far away.
+   */
+  private updateForDistance(): void {
+    const distance = this.camera.position.distanceTo(this.controls.target);
+    this.camera.near = THREE.MathUtils.clamp(distance * 0.01, 0.1, 50);
+    this.camera.far = distance + 6000;
+    this.camera.updateProjectionMatrix();
+    this.lighting.follow(this.controls.target, distance);
+    // the occlusion radius is in metres: about a metre close up, wider from afar
+    this.ao.updateGtaoMaterial({ radius: THREE.MathUtils.clamp(distance * 0.02, 0.8, 30) });
+  }
+
   start(onFrame: () => void): void {
     this.renderer.setAnimationLoop(() => {
       this.controls.update();
+      this.updateForDistance();
       onFrame();
-      this.renderer.render(this.scene, this.camera);
+      this.composer.render();
     });
   }
 }
