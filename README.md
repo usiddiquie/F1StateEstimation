@@ -4,8 +4,10 @@ A browser simulation of a car lapping Spa-Francorchamps, built up towards a stat
 estimation demo: the car will carry a lidar and an IMU, and Bayes filters will
 estimate its state (later, SLAM).
 
-Current stage: **the track scene**, with the road, barriers and the ground the track
-sits on. The car, controller and sensors come next.
+Current stage: **a car with its own dynamics, driven round the racing line by a
+path-following controller**. You can change the road's grip, and whether the
+controller knows about it, and watch how well it holds the line. Sensors and
+filters come next.
 
 ## Running it
 
@@ -14,12 +16,48 @@ npm install
 npm run dev        # http://localhost:5173
 npm test           # unit tests for the simulation code
 npm run build      # type-check and production build
+npm run laps -- --laps 3 --grip 0.8 --believed 1.0   # timed laps, no graphics
 ```
 
-Left-drag rotates the view, right-drag pans, scroll zooms. In development, the
-browser console has `lookAt(s)` to jump to the point `s` metres along the lap
-(for example `lookAt(944)` for Eau Rouge), plus `world`, `view` and `frame` for
-poking around.
+The panel at the top right sets:
+
+- **road grip**: the tarmac's real friction (1.0 is a dry road);
+- **controller believes** and **margin used**: the grip the controller plans its
+  speeds with, and how much of it it uses. By default the controller knows the
+  road grip; untick *controller knows grip* to change one without the other;
+- time scale, pause, reset, and the camera (chase, orbit around the car, free).
+
+In orbit and free mode, left-drag rotates the view, right-drag pans, scroll
+zooms. In development, the browser console has `sim`, `world`, `view`, `rig` and
+`lookAt(s)`, which jumps to the point `s` metres along the lap (for example
+`lookAt(944)` for Eau Rouge).
+
+`npm run laps` runs the same simulation without graphics, about 120× faster than
+real time, and prints each lap's time, worst and RMS distance from the racing
+line, wall contact, time off the tarmac and recoveries. At 90% of the true grip
+the car laps in about 2:51 within 2 m of the line; told the grip is 1.0 when it
+is 0.8, it runs wide at most corners, hits walls and takes about 3:54.
+
+## The car and the controller
+
+- **Car** (`src/sim/vehicle/`): a single-track ("bicycle") model with one tyre
+  per axle. Pacejka tyre curves, a friction circle shared between cornering and
+  driving or braking, weight transfer, tyre load sensitivity, downforce and
+  drag, and the road's slope, camber and dips and crests. Steering is rate
+  limited and lags a little. The rear axle keeps its cornering grip first, as
+  traction and stability control would, so an overdriven car runs wide rather
+  than spinning. Physics steps at 1 kHz.
+- **Barriers**: the car's outline is checked against the walls every step and
+  pushed out with a bounce and friction. A car stuck for 3 s is put back on the
+  racing line, and the recovery is counted.
+- **Speed profile** (`control/speedProfile.ts`): the fastest speed at each point
+  of the racing line for a given grip, from the cornering limit, then forward
+  (engine, rear traction) and backward (braking) passes.
+- **Controller** (`control/controller.ts`, 100 Hz): steering is curvature
+  feedforward plus feedback on the lateral and heading error looked at 14 m
+  ahead (Kapania & Gerdes, 2015); speed follows the profile with feedforward
+  plus PI. It reads a `StateEstimate`, which is the true state for now and will
+  be a filter's estimate later.
 
 ## How the code is organised
 
@@ -36,12 +74,20 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/sim/ground.ts` | `Ground`: ground height near the track; flush with the road edge, blending into the terrain |
 | `src/sim/barriers.ts` | Barrier walls 4 m beyond each road edge, as plain polylines |
 | `src/sim/layout.ts` | Run-off, barrier and platform dimensions |
+| `src/sim/path.ts` | `ClosedPath`: a smooth closed curve (used for both the centreline and the racing line) |
 | `src/sim/world.ts` | `createWorld(json)`: builds all of the above |
+| `src/sim/vehicle/` | Car parameters, tyre model, road surface under the car, dynamics, wall collisions |
+| `src/sim/control/` | Speed profile and path-following controller |
+| `src/sim/simulation.ts` | Steps car and controller, times laps, keeps per-lap stats |
+| `scripts/run-laps.ts` | `npm run laps`: the simulation without graphics |
 | `src/render/frame.ts` | Converts simulation coordinates to three.js coordinates |
 | `src/render/roadMesh.ts`, `barrierMesh.ts`, `platformMesh.ts` | Mesh builders |
 | `src/render/trackScene.ts` | Puts the meshes together with their materials |
 | `src/render/lighting.ts`, `view.ts` | Sun and sky light, shadows, camera, controls, ambient occlusion |
-| `src/main.ts` | Loads the track and starts everything |
+| `src/render/carMesh.ts`, `racingLineMesh.ts` | The car (steering, rolling wheels) and the racing line on the road |
+| `src/render/cameraRig.ts` | Chase, orbit and free camera |
+| `src/ui/` | Control panel (lil-gui) and HUD |
+| `src/main.ts` | Loads the track, runs the simulation in real time and draws it |
 
 ## Coordinates
 
