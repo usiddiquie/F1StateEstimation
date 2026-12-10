@@ -3,6 +3,7 @@ import { Ground } from "./ground";
 import { LAYOUT } from "./layout";
 import { loadTrackFromDisk } from "./loadTrack.node";
 import { Terrain } from "./terrain";
+import { ClosedPath } from "./path";
 import { leftNormal, roadHeightAt } from "./track";
 import { TrackIndex } from "./trackIndex";
 
@@ -55,5 +56,24 @@ describe("Ground.height", () => {
 
   it("is the natural terrain far from the track", () => {
     expect(ground.height(4000, 4000)).toBeCloseTo(terrain.height(4000, 4000), 6);
+  });
+});
+
+describe("ClosedPath.projectFrom", () => {
+  const line = new ClosedPath(track.json.racingLine, track.json.racingLine.ds);
+
+  it("finds points beside the racing line from a nearby guess", () => {
+    for (let s = 7.7; s < line.length; s += 311.3) {
+      const p = line.at(s);
+      const [nx, ny] = leftNormal(p.heading);
+      const q = line.projectFrom(p.x + 1.5 * nx, p.y + 1.5 * ny, s + 20);
+      expect(Math.abs(line.deltaS(s, q.s))).toBeLessThan(1e-3);
+      expect(q.lateral).toBeCloseTo(1.5, 3);
+    }
+  });
+
+  it("works out grade from heights when the data has none", () => {
+    const p = line.at(1000), q = line.at(1001);
+    expect(p.grade).toBeCloseTo(q.z - p.z, 2);
   });
 });

@@ -1,21 +1,14 @@
-import { leftNormal, type Track } from "./track";
+import type { ClosedPath, Projection } from "./path";
 
-/** Where a point lies relative to the centreline. */
-export interface Projection {
-  /** distance along the lap of the nearest centreline point [m] */
-  s: number;
-  /** signed offset from the centreline, positive = left of the driving direction [m] */
-  lateral: number;
-  /** horizontal distance to that nearest point (= |lateral|) [m] */
-  distance: number;
-}
+export type { Projection };
 
 /**
- * Answers "where is (x, y) relative to the track?" quickly, for any point.
+ * Answers "where is (x, y) relative to this path?" quickly, for any point, with no
+ * starting guess needed. Used for the track centreline.
  *
- * The centreline is cut into its sample-to-sample segments, and each segment is
+ * The path is cut into its sample-to-sample segments, and each segment is
  * filed in a uniform grid of square cells. A query looks at nearby cells only,
- * finds the closest segment, then refines along the smooth curve (Track.at).
+ * finds the closest segment, then refines along the smooth curve.
  * Everything is in the horizontal plane: heights are ignored.
  */
 export class TrackIndex {
@@ -23,16 +16,16 @@ export class TrackIndex {
   private readonly cells = new Map<number, number[]>();
   private readonly x0: number;
   private readonly y0: number;
-  private readonly track: Track;
+  private readonly path: ClosedPath;
 
-  constructor(track: Track, cellSize = 25) {
-    this.track = track;
+  constructor(path: ClosedPath, cellSize = 25) {
+    this.path = path;
     this.cell = cellSize;
-    const c = track.json.centerline;
+    const c = path;
     this.x0 = Math.min(...c.x) - 1000;
     this.y0 = Math.min(...c.y) - 1000;
-    for (let i = 0; i < track.n; i++) {
-      const j = (i + 1) % track.n;
+    for (let i = 0; i < path.n; i++) {
+      const j = (i + 1) % path.n;
       // file the segment in every cell its bounding box touches
       const [ia, ja] = this.cellOf(Math.min(c.x[i], c.x[j]), Math.min(c.y[i], c.y[j]));
       const [ib, jb] = this.cellOf(Math.max(c.x[i], c.x[j]), Math.max(c.y[i], c.y[j]));
@@ -55,7 +48,7 @@ export class TrackIndex {
     return ci * 100_000 + cj;
   }
 
-  /** Nearest point on the centreline to (x, y). */
+  /** Nearest point on the path to (x, y). */
   project(x: number, y: number): Projection {
     return this.projectWithin(x, y, Infinity)!;
   }
@@ -65,8 +58,8 @@ export class TrackIndex {
    * `maxDistance` away. Much faster for points far from the track.
    */
   projectWithin(x: number, y: number, maxDistance: number): Projection | null {
-    const c = this.track.json.centerline;
-    const n = this.track.n;
+    const c = this.path;
+    const n = this.path.n;
     const [ci, cj] = this.cellOf(x, y);
     let best = Infinity, bestSeg = -1, bestU = 0;
     // search square rings of cells outward until no unsearched cell can be closer
@@ -92,27 +85,6 @@ export class TrackIndex {
     }
     // segments are straight chords of the curve, so allow a little slack before rejecting
     if (bestSeg < 0 || best > maxDistance + 1) return null;
-    return this.refine(x, y, (bestSeg + bestU) * this.track.ds);
-  }
-
-  /**
-   * Polish an approximate s with Newton steps on the smooth curve: the nearest
-   * point is where the offset to (x, y) is perpendicular to the track direction.
-   */
-  refine(x: number, y: number, sGuess: number): Projection {
-    let s = sGuess;
-    let lateral = 0;
-    for (let it = 0; it < 4; it++) {
-      const p = this.track.at(s);
-      const tx = Math.cos(p.heading), ty = Math.sin(p.heading);
-      const [nx, ny] = leftNormal(p.heading);
-      const along = (x - p.x) * tx + (y - p.y) * ty;
-      lateral = (x - p.x) * nx + (y - p.y) * ny;
-      // moving along a curve of curvature k at offset `lateral` scales by (1 - k * lateral)
-      const scale = Math.max(0.2, 1 - p.kappa * lateral);
-      s = this.track.wrapS(s + along / scale);
-      if (Math.abs(along) < 1e-6) break;
-    }
-    return { s, lateral, distance: Math.abs(lateral) };
+    return this.path.projectFrom(x, y, (bestSeg + bestU) * this.path.ds);
   }
 }
