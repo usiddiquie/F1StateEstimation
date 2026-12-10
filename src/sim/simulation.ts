@@ -1,5 +1,6 @@
 import { DEFAULT_GAINS, PathFollower, type ControllerDiagnostics, type ControllerGains } from "./control/controller";
 import { SpeedProfile } from "./control/speedProfile";
+import { SensorSuite } from "./sensors/sensorSuite";
 import { TrackIndex } from "./trackIndex";
 import { initialCarState, stepCar, type CarInputs, type CarState } from "./vehicle/car";
 import { resolveWallContacts } from "./vehicle/collision";
@@ -20,6 +21,8 @@ export interface SimulationOptions {
   controlDt: number;
   car: VehicleParams;
   gains: ControllerGains;
+  /** seed for the sensors' noise; the same seed gives the same noise */
+  sensorSeed: number;
 }
 
 export const DEFAULT_OPTIONS: SimulationOptions = {
@@ -30,6 +33,7 @@ export const DEFAULT_OPTIONS: SimulationOptions = {
   controlDt: 0.01,
   car: DEFAULT_CAR,
   gains: DEFAULT_GAINS,
+  sensorSeed: 1,
 };
 
 /** Statistics for one lap. */
@@ -64,6 +68,7 @@ export class Simulation {
   readonly surface: TrackSurface;
   readonly controller: PathFollower;
   readonly car: CarState;
+  readonly sensors: SensorSuite;
   /** simulated time [s] */
   time = 0;
   inputs: CarInputs = { steer: 0, force: 0 };
@@ -94,6 +99,7 @@ export class Simulation {
       this.options.car, this.options.believedGrip, this.options.gains,
     );
     this.car = initialCarState(0, 0, 0);
+    this.sensors = new SensorSuite(this.options.car, world.walls, this.options.sensorSeed);
     this.placeCar(0, 0);
   }
 
@@ -143,6 +149,7 @@ export class Simulation {
     this.nextControl = this.time;
     this.lastCentreS = centre;
     this.stuckFor = 0;
+    this.sensors.restart(this.time);
   }
 
   /**
@@ -179,6 +186,7 @@ export class Simulation {
     stepCar(this.car, this.inputs, o.car, this.surface, o.physicsDt);
     this.wallContacts = resolveWallContacts(this.car, o.car, this.world.walls);
     this.time += o.physicsDt;
+    this.sensors.step(this.time, this.car);
 
     this.lapAcc.steps++;
     if (this.wallContacts > 0) this.lapAcc.wallSteps++;

@@ -30,4 +30,21 @@ describe("Simulation", () => {
     expect(lap.wallContactSteps).toBeGreaterThan(0);
     expect(lap.offRoadShare).toBeGreaterThan(0.05);
   });
+
+  it("samples each sensor at its rate while driving", () => {
+    const sim = new Simulation(world);
+    sim.placeCar(0, sim.profile.speedAt(0));
+    const counts = { imu: 0, wheelSpeeds: 0, lidar: 0 };
+    let returns = 0;
+    sim.sensors.subscribe((e) => {
+      counts[e.kind]++;
+      if (e.kind === "lidar") returns += e.reading.ranges.filter((r) => r < Infinity).length / e.reading.ranges.length;
+    });
+    sim.advance(10);
+    expect(counts.imu).toBeCloseTo(1000, -1);
+    expect(counts.wheelSpeeds).toBeCloseTo(1000, -1);
+    expect(counts.lidar).toBeCloseTo(100, -1);
+    // on a track lined with walls, most beams hit something within 80 m
+    expect(returns / counts.lidar).toBeGreaterThan(0.6);
+  });
 });
