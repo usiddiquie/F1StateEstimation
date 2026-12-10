@@ -57,6 +57,14 @@ export class TrackIndex {
 
   /** Nearest point on the centreline to (x, y). */
   project(x: number, y: number): Projection {
+    return this.projectWithin(x, y, Infinity)!;
+  }
+
+  /**
+   * Like project(), but gives up and returns null if the track is further than
+   * `maxDistance` away. Much faster for points far from the track.
+   */
+  projectWithin(x: number, y: number, maxDistance: number): Projection | null {
     const c = this.track.json.centerline;
     const n = this.track.n;
     const [ci, cj] = this.cellOf(x, y);
@@ -80,7 +88,10 @@ export class TrackIndex {
       }
       // every cell outside ring r is at least r * cell away
       if (bestSeg >= 0 && best < r * this.cell) break;
+      if (r * this.cell > maxDistance) break;
     }
+    // segments are straight chords of the curve, so allow a little slack before rejecting
+    if (bestSeg < 0 || best > maxDistance + 1) return null;
     return this.refine(x, y, (bestSeg + bestU) * this.track.ds);
   }
 

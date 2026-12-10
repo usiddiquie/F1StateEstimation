@@ -17,15 +17,22 @@ export class Ground {
   private readonly track: Track;
   private readonly index: TrackIndex;
   private readonly terrain: Terrain;
+  /** beyond this distance from the centreline the ground is the natural terrain */
+  private readonly reach: number;
 
   constructor(track: Track, index: TrackIndex, terrain: Terrain) {
     this.track = track;
     this.index = index;
     this.terrain = terrain;
+    const c = track.json.centerline;
+    const widest = Math.max(...c.widthLeft, ...c.widthRight);
+    this.reach = widest + LAYOUT.barrierGap + LAYOUT.barrierThickness + LAYOUT.flatMargin + LAYOUT.blendWidth;
   }
 
   height(x: number, y: number): number {
-    const { s, lateral, distance } = this.index.project(x, y);
+    const near = this.index.projectWithin(x, y, this.reach);
+    if (!near) return this.terrain.height(x, y);
+    const { s, lateral, distance } = near;
     const p = this.track.at(s);
     // outside the road the ground continues at the height of the nearest road edge
     const edge = Math.max(-p.widthRight, Math.min(p.widthLeft, lateral));
