@@ -59,6 +59,14 @@ export class WheelSpeeds {
     for (let i = 0; i < 4; i++) this.scale[i] = 1 + this.random.gaussian(this.noise.scaleError);
   }
 
+  /**
+   * Each wheel's scale error (front left, front right, rear left, rear right):
+   * 1.004 reads 0.4% high. For the panel and for judging filters.
+   */
+  get scaleErrors(): readonly number[] {
+    return this.scale;
+  }
+
   sample(t: number, car: CarState): WheelSpeedReading {
     const p = this.car;
     const half = p.trackWidth / 2;

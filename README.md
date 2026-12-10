@@ -79,8 +79,16 @@ a scan says where the car is across the track but not how far along it: a
 problem the filters will have to live with.
 
 In the browser, the Sensors folder of the panel shows the lidar hits (and
-beams), live plots of sensor readings against the truth (top left), and each
-sensor's noise.
+beams) and live plots (top left): either all six IMU values, or speed and
+distance from the racing line, each as measured against the truth. IMU axes are
+fixed to the car: x forward, y left, z up; the gyroscope's rates about them are
+called roll, pitch and yaw.
+
+Each sensor's folder has two kinds of error setting. *Noise* is fresh on every
+reading. *Bias* (IMU) and *tyre size error* (wheel speeds) are fixed offsets that
+real sensors pick up afresh each time they are switched on: their sliders set
+the spread these are drawn from, the "current" lists show the values in force,
+and "switch sensors off and on" draws new ones.
 
 ## How the code is organised
 
