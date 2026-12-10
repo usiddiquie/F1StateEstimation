@@ -37,13 +37,14 @@ export class SensorSuite {
   private readonly listeners: ((e: SensorEvent) => void)[] = [];
   private next = { imu: 0, wheelSpeeds: 0, lidar: 0 };
 
-  constructor(car: VehicleParams, walls: SegmentIndex<unknown>, seed = 1, rates: SensorRates = DEFAULT_SENSOR_RATES) {
+  /** `wallFaces`: the walls' road-facing surfaces, which the lidar sees (World.wallFaces) */
+  constructor(car: VehicleParams, wallFaces: SegmentIndex<unknown>, seed = 1, rates: SensorRates = DEFAULT_SENSOR_RATES) {
     this.rates = { ...rates };
     // each sensor gets its own random stream, so changing one's noise doesn't
     // change the others'
     this.imu = new Imu(DEFAULT_IMU_NOISE, seed * 3 + 1);
     this.wheelSpeeds = new WheelSpeeds(car, DEFAULT_WHEEL_SPEED_NOISE, seed * 3 + 2);
-    this.lidar = new Lidar(walls, DEFAULT_LIDAR_CONFIG, DEFAULT_LIDAR_NOISE, seed * 3 + 3);
+    this.lidar = new Lidar(wallFaces, DEFAULT_LIDAR_CONFIG, DEFAULT_LIDAR_NOISE, seed * 3 + 3);
   }
 
   /** Call `listener` with every reading from now on. Returns a function that stops it. */

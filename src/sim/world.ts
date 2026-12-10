@@ -1,4 +1,4 @@
-import { buildBarriers, buildWallIndex, type BarrierLine, type WallTag } from "./barriers";
+import { buildBarriers, buildWallIndex, wallFaceLines, type BarrierLine, type WallTag } from "./barriers";
 import { Ground } from "./ground";
 import { ClosedPath } from "./path";
 import type { SegmentIndex } from "./segmentIndex";
@@ -18,10 +18,12 @@ export interface World {
   index: TrackIndex;
   terrain: Terrain;
   ground: Ground;
-  /** walls along both sides of the road; also what the lidar will see */
+  /** walls along both sides of the road (their middle lines) */
   barriers: BarrierLine[];
   /** the same walls as segments, for collision queries */
   walls: SegmentIndex<WallTag>;
+  /** the walls' road-facing surfaces as segments: what the lidar sees */
+  wallFaces: SegmentIndex<WallTag>;
 }
 
 export function createWorld(json: TrackJSON): World {
@@ -32,5 +34,6 @@ export function createWorld(json: TrackJSON): World {
   const ground = new Ground(track, index, terrain);
   const barriers = buildBarriers(track, index, (x, y) => ground.height(x, y));
   const walls = buildWallIndex(barriers);
-  return { track, racingLine, index, terrain, ground, barriers, walls };
+  const wallFaces = buildWallIndex(wallFaceLines(barriers));
+  return { track, racingLine, index, terrain, ground, barriers, walls, wallFaces };
 }

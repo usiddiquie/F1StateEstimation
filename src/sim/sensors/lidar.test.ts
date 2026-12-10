@@ -73,19 +73,18 @@ describe("Lidar on the track", () => {
   it("sees both barriers beside the car on the Kemmel straight", () => {
     const p = world.track.at(1700);
     const car = initialCarState(p.x, p.y, p.heading);
-    const lidar = new Lidar(world.walls, undefined, { rangeNoise: 0, dropout: 0 });
+    const lidar = new Lidar(world.wallFaces, undefined, { rangeNoise: 0, dropout: 0 });
     lidar.config.mountForward = 0;
     const scan = lidar.scan(0, car);
-    const half = LAYOUT.barrierGap + LAYOUT.barrierThickness / 2; // to the wall's middle line
-    // the walls' faces are half a thickness nearer than their middle lines
-    expect(scan.ranges[90]).toBeCloseTo(p.widthLeft + half - LAYOUT.barrierThickness / 2, 0);
-    expect(scan.ranges[270]).toBeCloseTo(p.widthRight + half - LAYOUT.barrierThickness / 2, 0);
+    // to the walls' road-facing surfaces, LAYOUT.barrierGap beyond each road edge
+    expect(Math.abs(scan.ranges[90] - (p.widthLeft + LAYOUT.barrierGap))).toBeLessThan(0.03);
+    expect(Math.abs(scan.ranges[270] - (p.widthRight + LAYOUT.barrierGap))).toBeLessThan(0.03);
   });
 
   it("adds noise of the configured size and drops some beams", () => {
     const p = world.track.at(1700);
     const car = initialCarState(p.x, p.y, p.heading);
-    const lidar = new Lidar(world.walls, undefined, { rangeNoise: 0.05, dropout: 0.1 }, 9);
+    const lidar = new Lidar(world.wallFaces, undefined, { rangeNoise: 0.05, dropout: 0.1 }, 9);
     const errors: number[] = [];
     let dropped = 0, returns = 0;
     for (let k = 0; k < 50; k++) {

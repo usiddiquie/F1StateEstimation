@@ -99,7 +99,7 @@ export class Simulation {
       this.options.car, this.options.believedGrip, this.options.gains,
     );
     this.car = initialCarState(0, 0, 0);
-    this.sensors = new SensorSuite(this.options.car, world.walls, this.options.sensorSeed);
+    this.sensors = new SensorSuite(this.options.car, world.wallFaces, this.options.sensorSeed);
     this.placeCar(0, 0);
   }
 

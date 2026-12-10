@@ -192,6 +192,31 @@ export interface WallTag {
   ny: number;
 }
 
+/**
+ * The road-facing surface of each wall: its middle line moved half a wall
+ * thickness towards the road. Each point moves along the average of its two
+ * segments' normals (as the wall mesh is built), so the surface has no gaps at
+ * bends for a lidar beam to slip through.
+ */
+export function wallFaceLines(lines: BarrierLine[]): BarrierLine[] {
+  const offset = LAYOUT.barrierThickness / 2;
+  return lines.map((line) => {
+    const n = line.x.length;
+    // the road is right of a left wall and left of a right wall
+    const towardsRoad = line.side === "left" ? -1 : 1;
+    const x: number[] = [], y: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const ip = line.closed ? (i - 1 + n) % n : Math.max(0, i - 1);
+      const inx = line.closed ? (i + 1) % n : Math.min(n - 1, i + 1);
+      const tx = line.x[inx] - line.x[ip], ty = line.y[inx] - line.y[ip];
+      const len = Math.hypot(tx, ty);
+      x.push(line.x[i] + (towardsRoad * offset * -ty) / len);
+      y.push(line.y[i] + (towardsRoad * offset * tx) / len);
+    }
+    return { ...line, x, y };
+  });
+}
+
 /** All barrier walls as straight segments, ready for nearest-wall queries. */
 export function buildWallIndex(lines: BarrierLine[]): SegmentIndex<WallTag> {
   const segments: Segment<WallTag>[] = [];
