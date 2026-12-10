@@ -4,6 +4,7 @@ import { buildBarrierGeometry } from "./barrierMesh";
 import type { SceneFrame } from "./frame";
 import { buildPlatformGeometry } from "./platformMesh";
 import { buildRoadGeometry } from "./roadMesh";
+import { buildRunoffGeometry } from "./runoffMesh";
 
 /**
  * Colours: everything is a slightly different off-white so the surfaces can be
@@ -16,7 +17,7 @@ const COLORS = {
   platformSides: 0xdedbd3,
 };
 
-/** All static meshes of the track scene: road, barriers and the platform. */
+/** All static meshes of the track scene: road, run-off, barriers and the platform. */
 export function buildTrackScene(world: World, frame: SceneFrame): THREE.Group {
   const group = new THREE.Group();
 
@@ -34,6 +35,20 @@ export function buildTrackScene(world: World, frame: SceneFrame): THREE.Group {
   );
   road.receiveShadow = true;
   group.add(road);
+
+  // the run-off between road and barriers, in the ground's colour
+  const runoff = new THREE.Mesh(
+    buildRunoffGeometry(world.track, frame),
+    new THREE.MeshStandardMaterial({
+      color: COLORS.ground,
+      roughness: 1,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  runoff.receiveShadow = true;
+  group.add(runoff);
 
   const barriers = new THREE.Mesh(
     buildBarrierGeometry(world.barriers, frame),

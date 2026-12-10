@@ -13,9 +13,9 @@ export const LAYOUT = {
   /** how far the barrier footing reaches below the ground surface, so no gap shows */
   barrierFooting: 0.3,
   /**
-   * Under the road (only there, where it is hidden) the ground sits this far
-   * below it, so the two surfaces never flicker. Beyond the road edges the
-   * ground is flush with the tarmac.
+   * The platform mesh sits this far below the road and run-off strip, where they
+   * cover it, so the surfaces never flicker (see Ground.meshHeight). The ground
+   * surface itself, which the car drives on, is flush with the road edge.
    */
   groundSink: 0.1,
   /** flat ground beyond the barrier before it starts blending into the natural terrain */

@@ -3,6 +3,11 @@ import * as THREE from "three";
 const SHADOW_MAP_SIZE = 4096;
 /** direction the sunlight comes from (three.js axes: x east, y up, z south) */
 const SUN_FROM = new THREE.Vector3(-0.55, 0.6, 0.45).normalize(); // about 40° above the south-west horizon
+/** the shadow camera sits this far from what it looks at, and sees this deep a slab around it [m] */
+const SUN_DISTANCE = 3000;
+const DEPTH_RANGE = 5000;
+/** depth offset against shadow acne [m] */
+const DEPTH_BIAS = 0.03;
 
 /**
  * Sky light plus a sun that casts shadows.
@@ -36,14 +41,17 @@ export class Lighting {
     cam.right = half;
     cam.top = half;
     cam.bottom = -half;
-    cam.near = 1;
-    cam.far = 6000;
+    cam.near = SUN_DISTANCE - DEPTH_RANGE / 2;
+    cam.far = SUN_DISTANCE + DEPTH_RANGE / 2;
     cam.updateProjectionMatrix();
     this.sun.target.position.copy(target);
-    this.sun.position.copy(target).addScaledVector(SUN_FROM, 3000);
-    // offsets that stop surfaces shadowing themselves, scaled to the shadow texel size
+    this.sun.position.copy(target).addScaledVector(SUN_FROM, SUN_DISTANCE);
+    // offsets that stop surfaces shadowing themselves. normalBias is in metres,
+    // scaled to the shadow texel size. bias is a fraction of the shadow camera's
+    // depth range, so it is converted from metres: a fixed fraction of a range
+    // kilometres deep would lift shadows a metre or more off whatever casts them.
     const texel = (2 * half) / SHADOW_MAP_SIZE;
     this.sun.shadow.normalBias = texel * 1.5;
-    this.sun.shadow.bias = -0.0002;
+    this.sun.shadow.bias = -DEPTH_BIAS / DEPTH_RANGE;
   }
 }

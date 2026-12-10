@@ -35,7 +35,7 @@ export function buildPlatformGeometry(world: World, frame: SceneFrame): Platform
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
-      heights[k] = world.ground.height(gx(i), gy(j));
+      heights[k] = world.ground.meshHeight(gx(i), gy(j));
       frame.write(positions, k * 3, gx(i), gy(j), heights[k]);
     }
   }

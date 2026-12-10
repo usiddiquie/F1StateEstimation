@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Ground } from "./ground";
+import { Ground, RUNOFF_WIDTH } from "./ground";
 import { LAYOUT } from "./layout";
 import { loadTrackFromDisk } from "./loadTrackFromDisk";
 import { Terrain } from "./terrain";
@@ -42,15 +42,28 @@ describe("Terrain.height", () => {
 });
 
 describe("Ground.height", () => {
-  it("is tucked just under the road on the centreline and flush beside it", () => {
+  it("is the road on the road and flush with its edge beside it", () => {
     for (let s = 50; s < track.length; s += 500) {
       const p = track.at(s);
-      expect(ground.height(p.x, p.y)).toBeCloseTo(p.z - LAYOUT.groundSink, 3);
+      expect(ground.height(p.x, p.y)).toBeCloseTo(p.z, 3);
       const [nx, ny] = leftNormal(p.heading);
       const out = p.widthLeft + 2;
       expect(ground.height(p.x + out * nx, p.y + out * ny)).toBeCloseTo(
         roadHeightAt(p, p.widthLeft), 3,
       );
+    }
+  });
+
+  it("has its mesh tucked under the road and run-off, and flush past the barriers", () => {
+    for (let s = 50; s < track.length; s += 500) {
+      const p = track.at(s);
+      expect(ground.meshHeight(p.x, p.y)).toBeCloseTo(p.z - LAYOUT.groundSink, 3);
+      const [nx, ny] = leftNormal(p.heading);
+      const edge = roadHeightAt(p, p.widthLeft);
+      const inRunoff = p.widthLeft + 2, pastBarrier = p.widthLeft + RUNOFF_WIDTH + 2;
+      if (index.project(p.x + pastBarrier * nx, p.y + pastBarrier * ny).distance < pastBarrier - 0.5) continue;
+      expect(ground.meshHeight(p.x + inRunoff * nx, p.y + inRunoff * ny)).toBeCloseTo(edge - LAYOUT.groundSink, 3);
+      expect(ground.meshHeight(p.x + pastBarrier * nx, p.y + pastBarrier * ny)).toBeCloseTo(edge, 3);
     }
   });
 
