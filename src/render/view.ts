@@ -83,11 +83,17 @@ export class View {
     this.ao.updateGtaoMaterial({ radius: THREE.MathUtils.clamp(distance * 0.02, 0.8, 30) });
   }
 
-  start(onFrame: () => void): void {
+  /**
+   * Start drawing every frame. `onFrame` runs first with the real time since the
+   * previous frame [s], to move things (and possibly the camera).
+   */
+  start(onFrame: (dt: number) => void): void {
+    const clock = new THREE.Clock();
     this.renderer.setAnimationLoop(() => {
-      this.controls.update();
+      const dt = Math.min(clock.getDelta(), 0.1);
+      onFrame(dt);
+      if (this.controls.enabled) this.controls.update();
       this.updateForDistance();
-      onFrame();
       this.composer.render();
     });
   }

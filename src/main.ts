@@ -1,7 +1,11 @@
 import * as THREE from "three";
+import { CameraRig } from "./render/cameraRig";
+import { CarMesh } from "./render/carMesh";
 import { SceneFrame } from "./render/frame";
+import { buildRacingLineMesh } from "./render/racingLineMesh";
 import { buildTrackScene } from "./render/trackScene";
 import { View } from "./render/view";
+import { Simulation } from "./sim/simulation";
 import type { TrackJSON } from "./sim/trackData";
 import { createWorld } from "./sim/world";
 
@@ -13,25 +17,47 @@ async function main() {
   const frame = new SceneFrame(Math.min(...json.centerline.z));
 
   const view = new View(document.body);
-  const trackScene = buildTrackScene(world, frame);
-  view.scene.add(trackScene);
+  view.scene.add(buildTrackScene(world, frame));
+  const racingLine = buildRacingLineMesh(world, frame);
+  view.scene.add(racingLine);
 
-  // start with the whole track in view
-  const bounds = new THREE.Box3().setFromObject(trackScene).getBoundingSphere(new THREE.Sphere());
-  view.frame(bounds.center, bounds.radius * 1.9);
-  view.start(() => {});
+  // the car starts just before the line, rolling at the planned speed
+  const sim = new Simulation(world);
+  const start = world.racingLine.length - 150;
+  sim.placeCar(start, sim.profile.speedAt(start));
+  const carMesh = new CarMesh(sim.options.car, frame);
+  view.scene.add(carMesh.group);
+  const rig = new CameraRig(view);
+  rig.setMode("chase");
+
+  // real-time stepping: run as many fixed physics steps as the frame's time covers
+  const state = { timeScale: 1, paused: false };
+  let owed = 0;
+  view.start((dt) => {
+    const x0 = sim.car.x, y0 = sim.car.y;
+    if (!state.paused) {
+      owed += dt * state.timeScale;
+      const steps = Math.floor(owed / sim.options.physicsDt);
+      for (let i = 0; i < steps; i++) sim.step();
+      owed -= steps * sim.options.physicsDt;
+    }
+    carMesh.update(sim.car, Math.hypot(sim.car.x - x0, sim.car.y - y0));
+    rig.update(carMesh.group.position, sim.car.yaw, dt);
+  });
 
   // in development, expose the main objects to the browser console for poking around;
-  // lookAt(s) moves the camera to the point s metres along the lap, e.g. lookAt(944) for Eau Rouge
+  // lookAt(s) switches to the free camera at the point s metres along the lap,
+  // e.g. lookAt(944) for Eau Rouge
   if (import.meta.env.DEV) {
     const lookAt = (s: number, offset: [number, number, number] = [25, 30, 40]) => {
+      rig.setMode("free");
       const p = track.at(s);
       const target = frame.toVector(p.x, p.y, p.z);
       view.controls.target.copy(target);
       view.camera.position.copy(target).add(new THREE.Vector3(...offset));
       view.controls.update();
     };
-    Object.assign(window, { THREE, view, world, frame, lookAt });
+    Object.assign(window, { THREE, view, world, frame, sim, rig, state, racingLine, lookAt });
   }
 }
 

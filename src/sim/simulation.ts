@@ -135,6 +135,9 @@ export class Simulation {
     const p = this.world.racingLine.at(s);
     const centre = this.world.index.project(p.x, p.y).s;
     Object.assign(this.car, initialCarState(p.x, p.y, p.heading, speed, centre));
+    // settle it on the road straight away, so it isn't drawn at height 0 before the first step
+    const contact = this.surface.contact(p.x, p.y, p.heading, centre);
+    this.car.z = contact.z;
     this.controller.reset();
     this.inputs = { steer: 0, force: 0 };
     this.nextControl = this.time;
