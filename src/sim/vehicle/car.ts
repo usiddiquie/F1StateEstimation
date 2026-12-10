@@ -73,7 +73,10 @@ const STOP_SPEED = 1.5;
  *
  * Forces on the car, in its own frame:
  * - tyres: lateral force from slip angle (magic formula), driving and braking
- *   force from the input, both limited together by grip × load on that axle;
+ *   force from the input, both limited together by grip × load on that axle
+ *   (the rear axle serves cornering first, like traction and stability control;
+ *   the front serves braking first, like ABS, so braking hard into a corner
+ *   makes the car run wide);
  * - air drag, rolling resistance;
  * - gravity along the road surface: the slope slows it uphill, camber pushes it
  *   sideways.
@@ -150,9 +153,22 @@ export function stepCar(
   }
 
   // ---- tyre forces within each axle's grip limit (wheel frame: x along the wheel)
-  const limitFront = car.gripFront * loadFront, limitRear = car.gripRear * loadRear;
+  // most force each axle can produce: grip × load, less some grip per newton the
+  // more the load exceeds the axle's static load (tyre load sensitivity)
+  const staticFront = (m * GRAVITY * p.cgToRear) / L, staticRear = (m * GRAVITY * p.cgToFront) / L;
+  const sensitivity = (load: number, nominal: number) =>
+    Math.max(0.5, 1 - p.loadSensitivity * (load / nominal - 1));
+  const limitFront = car.gripFront * loadFront * sensitivity(loadFront, staticFront);
+  const limitRear = car.gripRear * loadRear * sensitivity(loadRear, staticRear);
   const tf = combineForces(brakeFront, limitFront * lateralForceFactor(slipFront, p.tyreFront), limitFront);
-  const tr = combineForces(driveRear + brakeRear, limitRear * lateralForceFactor(slipRear, p.tyreRear), limitRear);
+  // the rear keeps its cornering grip whether driving or braking (traction and
+  // stability control), so the car runs wide rather than spinning when overdriven
+  const tr = combineForces(
+    driveRear + brakeRear,
+    limitRear * lateralForceFactor(slipRear, p.tyreRear),
+    limitRear,
+    "lateral",
+  );
 
   // ---- resistances and gravity along the road, in the car frame
   const drag = 0.5 * AIR_DENSITY * p.dragArea * car.vx * Math.abs(car.vx);

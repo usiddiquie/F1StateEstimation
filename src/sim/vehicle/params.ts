@@ -45,6 +45,11 @@ export interface VehicleParams {
   /** rolling resistance coefficient (force / normal load) */
   rollingResistance: number;
 
+  /**
+   * Tyre load sensitivity: how much grip per newton falls as the load on a tyre
+   * rises above its static load. 0 means grip is exactly proportional to load.
+   */
+  loadSensitivity: number;
   /** front and rear tyres; see tyre.ts */
   tyreFront: TyreParams;
   tyreRear: TyreParams;
@@ -87,6 +92,11 @@ export const DEFAULT_CAR: VehicleParams = {
   downforceArea: 1.2,
   downforceFront: 0.45,
   rollingResistance: 0.012,
+
+  // Real tyres grip less per newton as they are loaded harder. Without this, the
+  // weight shifting forward under hard braking leaves the rear far too weak and
+  // the car snaps into a spin at high speed.
+  loadSensitivity: 0.2,
 
   // Peak lateral force at about 6° of slip, falling off gently beyond it. The rear
   // tyres are a little stiffer and grippier: with identical tyres a single-track

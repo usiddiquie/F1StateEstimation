@@ -40,7 +40,8 @@ export class SpeedProfile {
     const mu = options.grip * options.margin * Math.min(car.tyreFront.gripScale, car.tyreRear.gripScale);
     const downforcePerMass = (0.5 * AIR_DENSITY * car.downforceArea) / car.mass;
     const dragPerMass = (0.5 * AIR_DENSITY * car.dragArea) / car.mass;
-    const rearShare = car.cgToFront / wheelbase(car);
+    const L = wheelbase(car);
+    const muRear = options.grip * options.margin * car.tyreRear.gripScale;
 
     // camber under each racing line point, from the nearest centreline point
     const bank = new Float64Array(n);
@@ -92,7 +93,15 @@ export class SpeedProfile {
       for (let k = 0; k < n; k++) {
         const i = (start + k) % n, j = (i + 1) % n;
         const vi = v[i];
-        const traction = remaining(i, vi) * rearShare * 2; // rear axle carries about half the grip
+        // the rear axle's share of the load (static, downforce, and the extra weight
+        // that shifts onto it as the car accelerates), and the grip left for driving
+        // after its share of the cornering
+        const rearLoad = (normal(i, vi) - vi * vi * downforcePerMass) * (car.cgToFront / L) +
+          vi * vi * downforcePerMass * (1 - car.downforceFront);
+        const rearLimit = (muRear * rearLoad) / (1 - (muRear * car.cgHeight) / L);
+        // in a steady corner each axle uses the same share of its grip for cornering
+        const cornering = Math.min(1, lateral(i, vi) / Math.max(1e-6, mu * normal(i, vi)));
+        const traction = rearLimit * Math.sqrt(1 - cornering * cornering);
         const engine = Math.min(car.maxDriveForce, car.power / Math.max(vi, 1)) / car.mass;
         const a = Math.min(traction, engine) - dragPerMass * vi * vi - GRAVITY * path.grade[i];
         v[j] = Math.min(v[j], Math.sqrt(Math.max(0, vi * vi + 2 * a * ds)));

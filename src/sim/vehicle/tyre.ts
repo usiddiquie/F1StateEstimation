@@ -20,19 +20,28 @@ export function lateralForceFactor(slipAngle: number, tyre: TyreParams): number 
  * Combine the driving/braking force and the lateral force an axle wants, within
  * its friction ellipse (here a circle): together they can't exceed grip × load.
  *
- * Longitudinal force gets priority and is clipped to the limit (as if the car had
- * perfect traction control and ABS); the lateral force gets what is left. So
- * braking hard in a corner costs cornering grip, which is what makes a car run
- * wide when it arrives too fast.
+ * `priority` says which force gets served first when they don't both fit:
+ * - "longitudinal": the driving/braking force is clipped to the limit and the
+ *   lateral force gets what is left. Used for braking, as if the car had perfect
+ *   ABS: braking hard in a corner costs cornering grip, so a car that arrives too
+ *   fast runs wide.
+ * - "lateral": cornering is served first and the driving force gets what is left,
+ *   as traction control does by cutting power when the rear starts to slide.
  */
 export function combineForces(
   longitudinal: number,
   lateral: number,
   limit: number,
+  priority: "longitudinal" | "lateral" = "longitudinal",
 ): { fx: number; fy: number } {
   if (limit <= 0) return { fx: 0, fy: 0 };
-  const fx = Math.max(-limit * 0.98, Math.min(limit * 0.98, longitudinal));
-  const lateralLimit = Math.sqrt(limit * limit - fx * fx);
-  const fy = Math.max(-lateralLimit, Math.min(lateralLimit, lateral));
-  return { fx, fy };
+  const cap = limit * 0.98;
+  if (priority === "longitudinal") {
+    const fx = Math.max(-cap, Math.min(cap, longitudinal));
+    const lateralLimit = Math.sqrt(limit * limit - fx * fx);
+    return { fx, fy: Math.max(-lateralLimit, Math.min(lateralLimit, lateral)) };
+  }
+  const fy = Math.max(-limit, Math.min(limit, lateral));
+  const longLimit = Math.min(cap, Math.sqrt(limit * limit - fy * fy));
+  return { fx: Math.max(-longLimit, Math.min(longLimit, longitudinal)), fy };
 }
