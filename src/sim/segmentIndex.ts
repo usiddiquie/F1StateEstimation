@@ -42,6 +42,20 @@ export class SegmentIndex<T> {
     return (i + 1_048_576) * 2_097_152 + (j + 1_048_576);
   }
 
+  /**
+   * Every segment filed in a grid cell within `radius` of (x, y): all segments
+   * closer than `radius`, plus some a little further away.
+   */
+  near(x: number, y: number, radius: number): Segment<T>[] {
+    const found = new Set<number>();
+    for (let i = this.ci(x - radius); i <= this.ci(x + radius); i++) {
+      for (let j = this.ci(y - radius); j <= this.ci(y + radius); j++) {
+        for (const k of this.cells.get(this.key(i, j)) ?? []) found.add(k);
+      }
+    }
+    return [...found].map((k) => this.segments[k]);
+  }
+
   /** The segment closest to (x, y) within `radius`, or null if none is. */
   nearest(x: number, y: number, radius: number): { segment: Segment<T>; distance: number; u: number } | null {
     let best: { segment: Segment<T>; distance: number; u: number } | null = null;
