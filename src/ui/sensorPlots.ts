@@ -12,8 +12,11 @@ const TARGET = "#8fa6bd";
  * - speed: true forward speed, the average of the four wheel speed sensors, and
  *   the controller's target;
  * - sideways acceleration: true, and as the accelerometer measures it;
- * - yaw rate: true, and as the gyroscope measures it (its bias shows as an
- *   offset);
+ * - yaw rate: true, and as the gyroscope measures it;
+ * - the yaw gyroscope's error (measured minus true) and its current bias: the
+ *   bias is far too small to see on the yaw rate plot, but it is what a filter
+ *   has to estimate, since integrated over a lap it adds up to a large heading
+ *   error;
  * - distance from the racing line.
  */
 export class SensorPlots {
@@ -36,8 +39,12 @@ export class SensorPlots {
       { name: "gyroscope", color: MEASURED },
       { name: "true", color: TRUTH, width: 1.5 },
     ]);
+    const gyroError = new StripChart("yaw gyro error °/s", [
+      { name: "measured − true", color: MEASURED },
+      { name: "bias", color: TRUTH, width: 1.5 },
+    ]);
     const error = new StripChart("off racing line m", [{ name: "true", color: TRUTH, width: 1.5 }]);
-    this.charts = [speed, lateral, yaw, error];
+    this.charts = [speed, lateral, yaw, gyroError, error];
 
     this.element = document.createElement("div");
     this.element.className = "plots";
@@ -51,6 +58,8 @@ export class SensorPlots {
         lateral.push(1, r.t, r.truth.accel[1]);
         yaw.push(0, r.t, r.gyro[2] * DEG);
         yaw.push(1, r.t, r.truth.gyro[2] * DEG);
+        gyroError.push(0, r.t, (r.gyro[2] - r.truth.gyro[2]) * DEG);
+        gyroError.push(1, r.t, this.sim.sensors.imu.biases.gyro[2] * DEG);
       } else if (e.kind === "wheelSpeeds") {
         const r = e.reading, d = this.sim.diagnostics;
         const mean = (r.speeds[0] + r.speeds[1] + r.speeds[2] + r.speeds[3]) / 4;
