@@ -1,4 +1,5 @@
 import { LAYOUT } from "./layout";
+import { SegmentIndex, type Segment } from "./segmentIndex";
 import { leftNormal, type Track } from "./track";
 import type { TrackIndex } from "./trackIndex";
 
@@ -151,4 +152,32 @@ function polylineLength(pts: Pt[], closed: boolean): number {
   for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
   if (closed) len += Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y);
   return len;
+}
+
+/** For each wall segment: the unit direction pointing from the wall towards the road. */
+export interface WallTag {
+  nx: number;
+  ny: number;
+}
+
+/** All barrier walls as straight segments, ready for nearest-wall queries. */
+export function buildWallIndex(lines: BarrierLine[]): SegmentIndex<WallTag> {
+  const segments: Segment<WallTag>[] = [];
+  for (const line of lines) {
+    const n = line.x.length;
+    const count = line.closed ? n : n - 1;
+    for (let i = 0; i < count; i++) {
+      const j = (i + 1) % n;
+      const ex = line.x[j] - line.x[i], ey = line.y[j] - line.y[i];
+      const len = Math.hypot(ex, ey);
+      // lines run in the driving direction; the road is right of a left wall and
+      // left of a right wall
+      const sign = line.side === "left" ? -1 : 1;
+      segments.push({
+        ax: line.x[i], ay: line.y[i], bx: line.x[j], by: line.y[j],
+        tag: { nx: (sign * -ey) / len, ny: (sign * ex) / len },
+      });
+    }
+  }
+  return new SegmentIndex(segments);
 }
