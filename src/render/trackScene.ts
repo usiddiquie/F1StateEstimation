@@ -38,7 +38,7 @@ export function buildTrackScene(world: World, frame: SceneFrame): THREE.Group {
 
   // the run-off between road and barriers, in the ground's colour
   const runoff = new THREE.Mesh(
-    buildRunoffGeometry(world.track, frame),
+    buildRunoffGeometry(world.track, world.ground.runoff, frame),
     new THREE.MeshStandardMaterial({
       color: COLORS.ground,
       roughness: 1,

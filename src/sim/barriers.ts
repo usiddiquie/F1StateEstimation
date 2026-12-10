@@ -1,3 +1,4 @@
+import { angleDiff } from "./angles";
 import { LAYOUT } from "./layout";
 import { SegmentIndex, type Segment } from "./segmentIndex";
 import { leftNormal, type Track } from "./track";
@@ -23,6 +24,7 @@ const JOIN_TOLERANCE = 3.0; // kept points further apart than this start a new w
 const MIN_LENGTH = 10; // walls shorter than this are dropped [m]
 const SMOOTH_ITERATIONS = 12; // passes of smoothing to round off sharp joins
 const SMOOTH_SLACK = 1.5; // smoothing may pull the wall this much closer to the road [m]
+const MIN_RADIUS = 6; // no bend in a wall is tighter than this [m]
 
 /**
  * Barriers on both sides of the road, LAYOUT.barrierGap beyond each edge.
@@ -70,6 +72,7 @@ export function buildBarriers(
         // don't let smoothing pull the wall towards the road by more than the slack
         pts = pts.map((q) => pushOut(track, index, q, offsetOf, SMOOTH_SLACK));
       }
+      pts = roundTightBends(pts, run.closed, (q) => pushOut(track, index, q, offsetOf, 0));
       if (polylineLength(pts, run.closed) < MIN_LENGTH) continue;
       lines.push({
         side,
@@ -124,6 +127,35 @@ function resample(pts: Pt[], spacing: number, closed: boolean): Pt[] {
     out.push({ x: src[j].x + (src[j + 1].x - src[j].x) * u, y: src[j].y + (src[j + 1].y - src[j].y) * u });
   }
   return out;
+}
+
+/**
+ * Rounds off bends tighter than MIN_RADIUS. On the inside of a hairpin the wall,
+ * offset 10 m from a centreline only a little more than 10 m in radius, wraps
+ * round a radius of a metre or two: a visible kink. Points on such bends are
+ * smoothed (which moves them away from the road there, into the infield) until no
+ * bend is too tight; `keepOut` stops any point moving closer to the road than its
+ * offset.
+ */
+function roundTightBends(pts: Pt[], closed: boolean, keepOut: (q: Pt) => Pt): Pt[] {
+  for (let it = 0; it < 2000; it++) {
+    if (it % 20 === 19) pts = resample(pts, SPACING, closed);
+    const n = pts.length;
+    let tight = false;
+    const next = pts.slice();
+    for (let i = 0; i < n; i++) {
+      if (!closed && (i === 0 || i === n - 1)) continue;
+      const a = pts[(i - 1 + n) % n], q = pts[i], b = pts[(i + 1) % n];
+      const turn = Math.abs(angleDiff(Math.atan2(q.y - a.y, q.x - a.x), Math.atan2(b.y - q.y, b.x - q.x)));
+      const length = 0.5 * (Math.hypot(q.x - a.x, q.y - a.y) + Math.hypot(b.x - q.x, b.y - q.y));
+      if (turn <= length / MIN_RADIUS) continue;
+      tight = true;
+      next[i] = keepOut({ x: 0.5 * q.x + 0.25 * (a.x + b.x), y: 0.5 * q.y + 0.25 * (a.y + b.y) });
+    }
+    pts = next;
+    if (!tight) break;
+  }
+  return pts;
 }
 
 /** Move each point halfway towards the average of its two neighbours. Open ends stay put. */

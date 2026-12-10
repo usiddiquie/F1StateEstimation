@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RUNOFF_WIDTH } from "../sim/ground";
+import type { RunoffWidths } from "../sim/ground";
 import { leftNormal, roadHeightAt, type Track } from "../sim/track";
 import type { SceneFrame } from "./frame";
 
@@ -9,7 +9,8 @@ const SKIRT_DEPTH = 0.3; // the outer edge hangs down this far, inside the barri
 
 /**
  * The run-off beside each road edge, as a flat strip following the road exactly:
- * from the road edge, level with it, out to the middle of the barrier.
+ * from the road edge, level with it, out to the middle of the barrier (less on the
+ * inside of very tight corners, see RunoffWidths).
  *
  * The ground could be drawn by the platform mesh alone, but its 4 m grid can't
  * follow the curving road edge: triangles reaching over the edge poke through the
@@ -17,7 +18,7 @@ const SKIRT_DEPTH = 0.3; // the outer edge hangs down this far, inside the barri
  * Ground.meshHeight) and this strip draws the run-off instead. Its outer edge,
  * where it meets the platform, is hidden inside the barrier.
  */
-export function buildRunoffGeometry(track: Track, frame: SceneFrame): THREE.BufferGeometry {
+export function buildRunoffGeometry(track: Track, widths: RunoffWidths, frame: SceneFrame): THREE.BufferGeometry {
   const stations = track.adaptiveStations(MAX_TURN, MAX_STEP);
   // per row, right to left: right skirt bottom, right outer, right edge | left edge, left outer, left skirt bottom
   const perRow = 6;
@@ -26,17 +27,18 @@ export function buildRunoffGeometry(track: Track, frame: SceneFrame): THREE.Buff
     const p = track.at(s);
     const [nx, ny] = leftNormal(p.heading);
     const right = roadHeightAt(p, -p.widthRight), left = roadHeightAt(p, p.widthLeft);
+    const wl = widths.at(s, 1), wr = widths.at(s, -1);
     let v = row * perRow * 3;
     const put = (lat: number, z: number) => {
       frame.write(positions, v, p.x + lat * nx, p.y + lat * ny, z);
       v += 3;
     };
-    put(-p.widthRight - RUNOFF_WIDTH, right - SKIRT_DEPTH);
-    put(-p.widthRight - RUNOFF_WIDTH, right);
+    put(-p.widthRight - wr, right - SKIRT_DEPTH);
+    put(-p.widthRight - wr, right);
     put(-p.widthRight, right);
     put(p.widthLeft, left);
-    put(p.widthLeft + RUNOFF_WIDTH, left);
-    put(p.widthLeft + RUNOFF_WIDTH, left - SKIRT_DEPTH);
+    put(p.widthLeft + wl, left);
+    put(p.widthLeft + wl, left - SKIRT_DEPTH);
   });
 
   // quads between rows, wound like the road's so the strips face up; the road
