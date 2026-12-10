@@ -42,14 +42,14 @@ describe("Terrain.height", () => {
 });
 
 describe("Ground.height", () => {
-  it("sits just under the road on the centreline and is flush beside it", () => {
+  it("is tucked just under the road on the centreline and flush beside it", () => {
     for (let s = 50; s < track.length; s += 500) {
       const p = track.at(s);
       expect(ground.height(p.x, p.y)).toBeCloseTo(p.z - LAYOUT.groundSink, 3);
       const [nx, ny] = leftNormal(p.heading);
       const out = p.widthLeft + 2;
       expect(ground.height(p.x + out * nx, p.y + out * ny)).toBeCloseTo(
-        roadHeightAt(p, p.widthLeft) - LAYOUT.groundSink, 3,
+        roadHeightAt(p, p.widthLeft), 3,
       );
     }
   });

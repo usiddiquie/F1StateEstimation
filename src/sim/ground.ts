@@ -7,7 +7,9 @@ import type { Terrain } from "./terrain";
  * Height of the ground (not the road) anywhere around the track.
  *
  * Near the road the ground is level with the road edge, so the run-off is flush
- * with the tarmac and the barriers stand on flat ground. Further out it blends
+ * with the tarmac (a car leaving the road stays level) and the barriers stand on
+ * flat ground. Underneath the road itself the ground is tucked slightly lower,
+ * out of sight, so road and ground never draw on top of each other. Further out it blends
  * smoothly into the natural terrain, which is how cuttings and embankments
  * appear where the road was built into the hillside.
  *
@@ -36,7 +38,8 @@ export class Ground {
     const p = this.track.at(s);
     // outside the road the ground continues at the height of the nearest road edge
     const edge = Math.max(-p.widthRight, Math.min(p.widthLeft, lateral));
-    const roadLevel = roadHeightAt(p, edge) - LAYOUT.groundSink;
+    const underRoad = lateral < p.widthLeft && lateral > -p.widthRight;
+    const roadLevel = roadHeightAt(p, edge) - (underRoad ? LAYOUT.groundSink : 0);
     const halfWidth = lateral >= 0 ? p.widthLeft : p.widthRight;
     const flat = halfWidth + LAYOUT.barrierGap + LAYOUT.barrierThickness + LAYOUT.flatMargin;
     if (distance <= flat) return roadLevel;

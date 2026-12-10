@@ -1,4 +1,3 @@
-import { LAYOUT } from "../layout";
 import { roadHeightAt, type Track } from "../track";
 
 /** What the car needs to know about the ground under one point. */
@@ -68,7 +67,7 @@ export class TrackSurface implements Surface {
     const gradX = p.grade * tx - across * ty;
     const gradY = p.grade * ty + across * tx;
     const edge = Math.max(-p.widthRight, Math.min(p.widthLeft, pr.lateral));
-    const z = roadHeightAt(p, edge) - (onRoad ? 0 : LAYOUT.groundSink);
+    const z = roadHeightAt(p, edge);
     // the track's dips and crests, seen along the car's own direction
     const along = Math.cos(heading - p.heading);
     return {

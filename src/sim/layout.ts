@@ -12,7 +12,11 @@ export const LAYOUT = {
   barrierHeight: 1.0,
   /** how far the barrier footing reaches below the ground surface, so no gap shows */
   barrierFooting: 0.3,
-  /** the ground sits this far below the road so the two surfaces never flicker */
+  /**
+   * Under the road (only there, where it is hidden) the ground sits this far
+   * below it, so the two surfaces never flicker. Beyond the road edges the
+   * ground is flush with the tarmac.
+   */
   groundSink: 0.1,
   /** flat ground beyond the barrier before it starts blending into the natural terrain */
   flatMargin: 8,
