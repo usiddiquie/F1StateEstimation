@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { angleDiff } from "./angles";
-import { loadTrackFromDisk } from "./loadTrack.node";
+import { loadTrackFromDisk } from "./loadTrackFromDisk";
 
 const track = loadTrackFromDisk("spa");
 const c = track.json.centerline;

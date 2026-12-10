@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadTrackFromDisk } from "../loadTrack.node";
+import { loadTrackFromDisk } from "../loadTrackFromDisk";
 import { ClosedPath } from "../path";
 import { DEFAULT_CAR } from "../vehicle/params";
 import { SpeedProfile } from "./speedProfile";

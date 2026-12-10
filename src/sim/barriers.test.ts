@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LAYOUT } from "./layout";
-import { loadTrackFromDisk } from "./loadTrack.node";
+import { loadTrackFromDisk } from "./loadTrackFromDisk";
 import { createWorld } from "./world";
 
 const world = createWorld(loadTrackFromDisk("spa").json);

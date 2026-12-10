@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Ground } from "./ground";
 import { LAYOUT } from "./layout";
-import { loadTrackFromDisk } from "./loadTrack.node";
+import { loadTrackFromDisk } from "./loadTrackFromDisk";
 import { Terrain } from "./terrain";
 import { ClosedPath } from "./path";
 import { leftNormal, roadHeightAt } from "./track";
