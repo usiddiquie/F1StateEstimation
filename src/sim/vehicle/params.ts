@@ -19,6 +19,8 @@ export interface VehicleParams {
   /** body length and width, for collisions and drawing [m] */
   length: number;
   width: number;
+  /** distance between the left and right wheels' centres [m] */
+  trackWidth: number;
 
   /** largest steering angle at the front wheels [rad] */
   maxSteer: number;
@@ -78,6 +80,7 @@ export const DEFAULT_CAR: VehicleParams = {
   cgHeight: 0.45,
   length: 4.5,
   width: 1.95,
+  trackWidth: 1.65,
 
   maxSteer: 0.45,
   maxSteerRate: 1.5,

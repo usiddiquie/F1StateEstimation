@@ -22,9 +22,15 @@ export interface CarState {
   steer: number;
 
   // ---- worked out each step from the above, for drawing, sensors and the next step
-  /** acceleration in the car frame, excluding gravity [m/s²] */
+  /**
+   * Acceleration from everything except gravity (tyres, air), in the car frame:
+   * forward, leftward, and up out of the road surface [m/s²]. This is what an
+   * accelerometer fixed to the car measures ("specific force"); az is about
+   * +9.81 on a flat road, more in a dip, less over a crest.
+   */
   ax: number;
   ay: number;
+  az: number;
   /** height of the road under the centre of mass, and the car's tilt from it [m, rad] */
   z: number;
   /** nose-up pitch and left-side-up roll [rad] */
@@ -55,7 +61,7 @@ export interface CarInputs {
 export function initialCarState(x: number, y: number, yaw: number, speed = 0, hint = 0): CarState {
   return {
     x, y, yaw, vx: speed, vy: 0, yawRate: 0, steer: 0,
-    ax: 0, ay: 0, z: 0, pitch: 0, roll: 0,
+    ax: 0, ay: 0, az: 0, z: 0, pitch: 0, roll: 0,
     loadFront: 0, loadRear: 0, slipFront: 0, slipRear: 0, gripFront: 1, gripRear: 1,
     hints: [hint, hint, hint],
   };
@@ -126,6 +132,9 @@ export function stepCar(
   // gravity's component into the road, plus the push of a dip (or lift of a crest)
   const tilt = 1 / Math.sqrt(1 + slopeAlong * slopeAlong + slopeAcross * slopeAcross);
   const pressed = Math.max(0, m * (GRAVITY * tilt + speed * speed * centre.verticalCurvature));
+  // the road pushes up with `pressed` plus the downforce, the air pushes down with
+  // the downforce: what's left is the push the car feels out of the road
+  car.az = pressed / m;
   // weight shifts to the rear under acceleration and to the front under braking
   const transfer = (m * car.ax * p.cgHeight) / L;
   const loadFront = Math.max(0, (pressed * p.cgToRear) / L - transfer + downforce * p.downforceFront);
