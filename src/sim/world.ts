@@ -1,3 +1,4 @@
+import { buildBarriers, type BarrierLine } from "./barriers";
 import { Ground } from "./ground";
 import { Terrain } from "./terrain";
 import { Track } from "./track";
@@ -13,6 +14,8 @@ export interface World {
   index: TrackIndex;
   terrain: Terrain;
   ground: Ground;
+  /** walls along both sides of the road; also what the lidar will see */
+  barriers: BarrierLine[];
 }
 
 export function createWorld(json: TrackJSON): World {
@@ -20,5 +23,6 @@ export function createWorld(json: TrackJSON): World {
   const index = new TrackIndex(track);
   const terrain = new Terrain(json.terrain);
   const ground = new Ground(track, index, terrain);
-  return { track, index, terrain, ground };
+  const barriers = buildBarriers(track, index, (x, y) => ground.height(x, y));
+  return { track, index, terrain, ground, barriers };
 }

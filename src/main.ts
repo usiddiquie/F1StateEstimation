@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildBarrierGeometry } from "./render/barrierMesh";
 import { buildRoadGeometry } from "./render/roadMesh";
 import { SceneFrame } from "./render/frame";
 import { View } from "./render/view";
@@ -23,13 +24,29 @@ async function main() {
   );
   view.scene.add(road);
 
+  const barriers = new THREE.Mesh(
+    buildBarrierGeometry(world.barriers, frame),
+    new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.8 }),
+  );
+  view.scene.add(barriers);
+
   road.geometry.computeBoundingSphere();
   const bs = road.geometry.boundingSphere!;
   view.frame(bs.center, bs.radius * 2.2);
   view.start(() => {});
 
   // in development, expose the main objects to the browser console for poking around
-  if (import.meta.env.DEV) Object.assign(window, { THREE, view, world, frame });
+  // lookAt(s) moves the camera to the point s metres along the lap, e.g. lookAt(944) for Eau Rouge
+  if (import.meta.env.DEV) {
+    const lookAt = (s: number, offset: [number, number, number] = [25, 30, 40]) => {
+      const p = track.at(s);
+      const target = frame.toVector(p.x, p.y, p.z);
+      view.controls.target.copy(target);
+      view.camera.position.copy(target).add(new THREE.Vector3(...offset));
+      view.controls.update();
+    };
+    Object.assign(window, { THREE, view, world, frame, lookAt });
+  }
 }
 
 main();
