@@ -348,7 +348,9 @@ def build(track_id: str):
     w_right = np.full(len(p), w)
     n = min_curvature_offsets(p, normal, w_left, w_right, CAR_MARGIN)
     rl_xy = p + n[:, None] * normal
-    rp, rt, rkappa, rs, rds = resample_closed(rl_xy, DS, smooth_sigma=0.5)
+    # only resample: the line is already smooth, and a smoothing spline loose enough
+    # to smooth further cuts tight corners, taking the line off the road at La Source
+    rp, rt, rkappa, rs, rds = resample_closed(rl_xy, DS, smooth_sigma=0.02)
     # height of the racing line: nearest centre point's height plus camber across the offset
     _, near = cKDTree(p).query(rp)
     off = np.einsum("ij,ij->i", rp - p[near], normal[near])
