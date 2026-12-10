@@ -1,0 +1,48 @@
+import type { Simulation } from "../sim/simulation";
+
+/** Formats seconds as m:ss.sss. */
+export function formatLapTime(t: number): string {
+  const m = Math.floor(t / 60);
+  return `${m}:${(t - 60 * m).toFixed(3).padStart(6, "0")}`;
+}
+
+/**
+ * Text readout in the corner of the screen: speed, lap times and how far the car
+ * is from the racing line.
+ */
+export class Hud {
+  private readonly el: HTMLElement;
+
+  constructor(container: HTMLElement) {
+    this.el = document.createElement("pre");
+    this.el.className = "hud";
+    container.appendChild(this.el);
+  }
+
+  update(sim: Simulation, timeScale: number, paused: boolean): void {
+    const d = sim.diagnostics;
+    const kmh = (v: number) => (v * 3.6).toFixed(0).padStart(3);
+    const laps = sim.laps;
+    const last = laps.at(-1);
+    const best = laps.length ? Math.min(...laps.map((l) => l.time)) : null;
+    const lapNow = sim.currentLapTime;
+    const lines = [
+      `speed     ${kmh(sim.car.vx)} km/h   target ${d ? kmh(d.targetSpeed) : "  –"} km/h`,
+      `off line  ${d ? d.lateralError.toFixed(2).padStart(6) : "     –"} m`,
+      "",
+      `lap ${String(laps.length + 1).padStart(2)}    ${lapNow === null ? "out lap" : formatLapTime(lapNow)}`,
+      `last      ${last ? formatLapTime(last.time) : "–"}`,
+      `best      ${best === null ? "–" : formatLapTime(best)}`,
+      `planned   ${formatLapTime(sim.profile.lapTime)}`,
+    ];
+    if (last) {
+      lines.push(
+        "",
+        `last lap: max off line ${last.maxLateralError.toFixed(1)} m, ` +
+          `off road ${(last.offRoadShare * 100).toFixed(0)} %, recoveries ${last.recoveries}`,
+      );
+    }
+    lines.push("", paused ? "paused" : `time ×${timeScale}`);
+    this.el.textContent = lines.join("\n");
+  }
+}

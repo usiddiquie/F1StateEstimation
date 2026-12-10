@@ -8,6 +8,8 @@ import { View } from "./render/view";
 import { Simulation } from "./sim/simulation";
 import type { TrackJSON } from "./sim/trackData";
 import { createWorld } from "./sim/world";
+import { buildControls, type PlaybackState } from "./ui/controls";
+import { Hud } from "./ui/hud";
 
 async function main() {
   const json = (await (await fetch("/tracks/spa.json")).json()) as TrackJSON;
@@ -24,14 +26,21 @@ async function main() {
   // the car starts just before the line, rolling at the planned speed
   const sim = new Simulation(world);
   const start = world.racingLine.length - 150;
-  sim.placeCar(start, sim.profile.speedAt(start));
+  const resetCar = () => {
+    sim.laps.length = 0;
+    sim.placeCar(start, sim.profile.speedAt(start));
+  };
+  resetCar();
   const carMesh = new CarMesh(sim.options.car, frame);
   view.scene.add(carMesh.group);
   const rig = new CameraRig(view);
   rig.setMode("chase");
 
+  const state: PlaybackState = { timeScale: 1, paused: false };
+  buildControls(sim, rig, state, resetCar);
+  const hud = new Hud(document.body);
+
   // real-time stepping: run as many fixed physics steps as the frame's time covers
-  const state = { timeScale: 1, paused: false };
   let owed = 0;
   view.start((dt) => {
     const x0 = sim.car.x, y0 = sim.car.y;
@@ -43,6 +52,7 @@ async function main() {
     }
     carMesh.update(sim.car, Math.hypot(sim.car.x - x0, sim.car.y - y0));
     rig.update(carMesh.group.position, sim.car.yaw, dt);
+    hud.update(sim, state.timeScale, state.paused);
   });
 
   // in development, expose the main objects to the browser console for poking around;
