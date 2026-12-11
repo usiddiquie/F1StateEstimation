@@ -35,7 +35,7 @@ async function main() {
     sim.placeCar(start, sim.profile.speedAt(start));
   };
   resetCar();
-  const carMesh = new CarMesh(sim.options.car, frame);
+  const carMesh = await CarMesh.load(sim.options.car, frame);
   view.scene.add(carMesh.group);
   const rig = new CameraRig(view);
   rig.setMode("chase");
