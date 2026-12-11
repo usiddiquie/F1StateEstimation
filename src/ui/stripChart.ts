@@ -3,6 +3,11 @@ export interface SeriesStyle {
   color: string;
   /** thin lines for noisy measurements, thicker for truth */
   width?: number;
+  /**
+   * a shaded band between two values (pushed with pushBand) instead of a line,
+   * such as a filter's ±3σ; it gets no entry in the key
+   */
+  band?: boolean;
 }
 
 /**
@@ -14,20 +19,21 @@ export class StripChart {
   readonly element: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly series: SeriesStyle[];
-  private readonly data: { t: number[]; v: number[] }[];
+  private readonly data: { t: number[]; v: number[]; v2: number[] }[];
   private readonly window: number;
 
   constructor(title: string, series: SeriesStyle[], window = 10) {
     this.series = series;
     this.window = window;
-    this.data = series.map(() => ({ t: [], v: [] }));
+    this.data = series.map(() => ({ t: [], v: [], v2: [] }));
 
     this.element = document.createElement("div");
     this.element.className = "chart";
     const head = document.createElement("div");
     head.className = "chart-head";
     head.innerHTML = `<span class="chart-title">${title}</span>` +
-      series.map((s) => `<span class="chart-key"><i style="background:${s.color}"></i>${s.name}</span>`).join("");
+      series.filter((s) => !s.band)
+        .map((s) => `<span class="chart-key"><i style="background:${s.color}"></i>${s.name}</span>`).join("");
     this.canvas = document.createElement("canvas");
     this.element.append(head, this.canvas);
   }
@@ -39,8 +45,16 @@ export class StripChart {
     d.v.push(v);
   }
 
+  /** Add one band, from `lo` to `hi`, to series `k`. */
+  pushBand(k: number, t: number, lo: number, hi: number): void {
+    const d = this.data[k];
+    d.t.push(t);
+    d.v.push(lo);
+    d.v2.push(hi);
+  }
+
   clear(): void {
-    for (const d of this.data) d.t.length = d.v.length = 0;
+    for (const d of this.data) d.t.length = d.v.length = d.v2.length = 0;
   }
 
   /** Redraw, with `now` at the right edge. */
@@ -64,8 +78,13 @@ export class StripChart {
       if (cut > 0) {
         d.t.splice(0, cut);
         d.v.splice(0, cut);
+        d.v2.splice(0, cut);
       }
       for (const v of d.v) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      for (const v of d.v2) {
         if (v < lo) lo = v;
         if (v > hi) hi = v;
       }
@@ -98,6 +117,18 @@ export class StripChart {
     this.series.forEach((s, k) => {
       const d = this.data[k];
       if (d.t.length < 2) return;
+      if (s.band) {
+        g.fillStyle = s.color;
+        g.globalAlpha = 0.15;
+        g.beginPath();
+        g.moveTo(X(d.t[0]), Y(d.v[0]));
+        for (let i = 1; i < d.t.length; i++) g.lineTo(X(d.t[i]), Y(d.v[i]));
+        for (let i = d.t.length - 1; i >= 0; i--) g.lineTo(X(d.t[i]), Y(d.v2[i]));
+        g.closePath();
+        g.fill();
+        g.globalAlpha = 1;
+        return;
+      }
       g.strokeStyle = s.color;
       g.lineWidth = s.width ?? 1;
       g.beginPath();

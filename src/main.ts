@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { FilterBank } from "./estimation/filterBank";
 import { CameraRig } from "./render/cameraRig";
 import { CarMesh } from "./render/carMesh";
+import { EstimatesView } from "./render/estimatesView";
 import { LidarView } from "./render/lidarView";
 import { SceneFrame } from "./render/frame";
 import { buildRacingLineMesh } from "./render/racingLineMesh";
@@ -11,9 +13,12 @@ import { Simulation } from "./sim/simulation";
 import type { TrackJSON } from "./sim/trackData";
 import { createWorld } from "./sim/world";
 import { buildControls, type PlaybackState } from "./ui/controls";
+import { addEstimatorControls } from "./ui/estimatorControls";
+import { addEstimatorPlots } from "./ui/estimatorPlots";
 import { Hud } from "./ui/hud";
+import { PlotPanel } from "./ui/plotPanel";
 import { addSensorControls } from "./ui/sensorControls";
-import { SensorPlots } from "./ui/sensorPlots";
+import { addSensorPlots } from "./ui/sensorPlots";
 
 async function main() {
   const json = (await (await fetch("/tracks/spa.json")).json()) as TrackJSON;
@@ -29,6 +34,8 @@ async function main() {
 
   // the car starts just before the line, rolling at the planned speed
   const sim = new Simulation(world);
+  // the filters, run side by side on the car's sensors
+  const bank = new FilterBank(sim);
   const start = world.racingLine.length - 150;
   const resetCar = () => {
     sim.laps.length = 0;
@@ -42,15 +49,21 @@ async function main() {
 
   const lidarView = new LidarView(world, frame, MAX_LIDAR_BEAMS);
   view.scene.add(lidarView.group);
+  const estimatesView = new EstimatesView(world, frame, sim.options.car, bank);
+  view.scene.add(estimatesView.group);
 
   const state: PlaybackState = { timeScale: 1, paused: false };
   const hud = new Hud(document.body);
-  const plots = new SensorPlots(document.body, sim);
+  const plots = new PlotPanel(document.body, () => sim.time);
+  addEstimatorPlots(plots, bank);
+  addSensorPlots(plots, sim);
   const gui = buildControls(sim, rig, state, () => {
     resetCar();
     plots.clear();
   });
-  addSensorControls(gui, sim.sensors, lidarView, plots);
+  gui.add(plots, "show", plots.names).name("plots");
+  addEstimatorControls(gui, bank, estimatesView);
+  addSensorControls(gui, sim.sensors, lidarView);
 
   // real-time stepping: run as many fixed physics steps as the frame's time covers
   let owed = 0;
@@ -65,7 +78,8 @@ async function main() {
     carMesh.update(sim.car, Math.hypot(sim.car.x - x0, sim.car.y - y0));
     rig.update(carMesh.group.position, sim.car.yaw, dt);
     lidarView.update(sim.sensors.latest.lidar, sim.car.z);
-    hud.update(sim, state.timeScale, state.paused);
+    estimatesView.update();
+    hud.update(sim, bank, state.timeScale, state.paused);
     plots.draw();
   });
 
@@ -81,7 +95,7 @@ async function main() {
       view.camera.position.copy(target).add(new THREE.Vector3(...offset));
       view.controls.update();
     };
-    Object.assign(window, { THREE, view, world, frame, sim, rig, state, racingLine, lidarView, plots, lookAt });
+    Object.assign(window, { THREE, view, world, frame, sim, bank, rig, state, racingLine, lidarView, estimatesView, plots, lookAt });
   }
 }
 

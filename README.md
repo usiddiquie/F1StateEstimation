@@ -6,9 +6,10 @@ estimate its state (later, SLAM).
 
 Current stage: **a car with its own dynamics, driven round the racing line by a
 path-following controller, carrying an IMU, wheel speed sensors and a 2D
-lidar**. You can change the road's grip, and whether the controller knows about
-it, and each sensor's noise. The filters that estimate the car's state from the
-sensors come next.
+lidar, with a framework for state estimators and a dead-reckoning baseline**.
+You can change the road's grip, and whether the controller knows about it, and
+each sensor's noise. The Bayes filters (EKF, UKF, particle filter) that
+estimate the car's state from the sensors come next.
 
 ## Running it
 
@@ -90,6 +91,47 @@ real sensors pick up afresh each time they are switched on: their sliders set
 the spread these are drawn from, the "current" lists show the values in force,
 and "switch sensors off and on" draws new ones.
 
+## Estimation
+
+All in `src/estimation/` (no three.js). Every filter implements one interface,
+`Estimator`, so they can be swapped or run side by side:
+
+- it is created with what a real car's engineers would know (`FilterContext`):
+  the map (the walls' faces), the car's dimensions and the sensors' spec-sheet
+  noise;
+- it is fed **measurements**: sensor readings with the truth taken off
+  (`measurements.ts`), so a filter can't peek;
+- it reports an **estimate**: a state vector and its covariance.
+
+The state is `[x, y, heading, gyroBias, speedScale]`. Speed isn't in it: the
+wheel speeds measure it 100 times a second, so it is an input. The two biases
+are: left alone, the gyro bias turns into a heading error that grows with time,
+and a tyre size error into a distance error that grows with every metre.
+
+All filters share one **motion model** (`models/motion.ts`), driven by the yaw
+gyro, the rear wheel speeds and the sideways accelerometer. The rear axle is
+assumed to move the way its tyres point, give or take the slip angle the tyre
+curve gives for the sideways acceleration; what that leaves out (downforce,
+load shifts) is process noise. With perfect sensors it drifts about 6 m a lap.
+
+`FilterBank` runs the filters on one stream of measurements, starts them again
+whenever the car is moved (from the true pose plus an error the size of a GPS
+fix), and compares them with the truth 20 times a second (`metrics.ts`).
+Position errors are measured along and across the car's direction. NEES is the
+error measured in the filter's own standard deviations: it averages about 3 for
+a filter that is honest about its uncertainty.
+
+| Filter | |
+|---|---|
+| Dead reckoning (`deadReckoning.ts`) | The baseline: integrates the motion model and its covariance, never looks at the lidar. The default gyro bias turns the heading by ~50° in a lap. |
+
+In the browser, the Estimation folder chooses which filters run and what is
+drawn for each: a translucent car at its estimate, the trail of its estimates,
+and its 3σ ellipse (where it is 99% sure the car is). The "estimation" plots
+show each filter's errors inside a shaded band of ±3σ of its own uncertainty:
+an honest filter keeps its line inside its band. `npm run laps` prints each
+filter's errors per lap.
+
 ## How the code is organised
 
 The split that matters: **`src/sim` never imports three.js**. It's the
@@ -112,7 +154,8 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/sim/sensors/` | IMU, wheel speed and lidar models, and `SensorSuite`, which samples them |
 | `src/sim/random.ts` | Seeded random numbers for sensor noise |
 | `src/sim/simulation.ts` | Steps car, controller and sensors, times laps, keeps per-lap stats |
-| `scripts/run-laps.ts` | `npm run laps`: the simulation without graphics |
+| `src/estimation/` | The filters and what they share: measurement types, `Estimator`, motion model, `FilterBank`, metrics |
+| `scripts/run-laps.ts` | `npm run laps`: the simulation without graphics, with each filter's errors per lap |
 | `src/render/frame.ts` | Converts simulation coordinates to three.js coordinates |
 | `src/render/roadMesh.ts`, `barrierMesh.ts`, `platformMesh.ts` | Mesh builders |
 | `src/render/trackScene.ts` | Puts the meshes together with their materials |
@@ -120,7 +163,8 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/render/carMesh.ts`, `racingLineMesh.ts` | The car (steering, rolling wheels) and the racing line on the road |
 | `src/render/cameraRig.ts` | Chase, orbit and free camera |
 | `src/render/lidarView.ts` | The latest lidar scan: hits as dots, optionally the beams |
-| `src/ui/` | Control panel (lil-gui), HUD, live sensor plots |
+| `src/render/estimatesView.ts` | Each filter's estimate: ghost car, trail, 3σ ellipse |
+| `src/ui/` | Control panel (lil-gui), HUD, live plots (sensors, estimation) |
 | `src/main.ts` | Loads the track, runs the simulation in real time and draws it |
 
 ## Coordinates

@@ -1,3 +1,4 @@
+import type { FilterBank } from "../estimation/filterBank";
 import type { Simulation } from "../sim/simulation";
 
 /** Formats seconds as m:ss.sss. */
@@ -19,7 +20,7 @@ export class Hud {
     container.appendChild(this.el);
   }
 
-  update(sim: Simulation, timeScale: number, paused: boolean): void {
+  update(sim: Simulation, bank: FilterBank, timeScale: number, paused: boolean): void {
     const d = sim.diagnostics;
     const kmh = (v: number) => (v * 3.6).toFixed(0).padStart(3);
     const laps = sim.laps;
@@ -41,6 +42,14 @@ export class Hud {
         `last lap: max off line ${last.maxLateralError.toFixed(1)} m, ` +
           `off road ${(last.offRoadShare * 100).toFixed(0)} %, recoveries ${last.recoveries}`,
       );
+    }
+    if (bank.entries.size) {
+      lines.push("", "estimate errors     position  heading");
+      for (const entry of bank.entries.values()) {
+        const e = entry.error;
+        lines.push(`${entry.kind.name.padEnd(18)} ${e ? e.position.toFixed(1).padStart(7) : "      –"} m ` +
+          `${e ? ((e.heading * 180) / Math.PI).toFixed(1).padStart(6) : "     –"}°`);
+      }
     }
     lines.push("", paused ? "paused" : `time ×${timeScale}`);
     this.el.textContent = lines.join("\n");

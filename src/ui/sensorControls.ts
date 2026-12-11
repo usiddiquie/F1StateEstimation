@@ -4,7 +4,6 @@ import { DEFAULT_IMU_NOISE } from "../sim/sensors/imu";
 import { DEFAULT_LIDAR_CONFIG, DEFAULT_LIDAR_NOISE, MAX_LIDAR_BEAMS } from "../sim/sensors/lidar";
 import type { SensorSuite } from "../sim/sensors/sensorSuite";
 import { DEFAULT_WHEEL_SPEED_NOISE } from "../sim/sensors/wheelSpeeds";
-import type { PlotGroup, SensorPlots } from "./sensorPlots";
 
 const DEG = 180 / Math.PI;
 
@@ -26,11 +25,10 @@ const DEG = 180 / Math.PI;
  * "reset noise" puts every slider back to its default (rays included) and draws
  * new biases.
  */
-export function addSensorControls(gui: GUI, sensors: SensorSuite, lidarView: LidarView, plots: SensorPlots): GUI {
+export function addSensorControls(gui: GUI, sensors: SensorSuite, lidarView: LidarView): GUI {
   const folder = gui.addFolder("Sensors");
   folder.add(lidarView, "showHits").name("show lidar hits");
   folder.add(lidarView, "showBeams").name("show lidar beams");
-  folder.add(plots, "show", ["IMU", "driving", "none"] satisfies PlotGroup[]).name("plots");
 
   const imu = sensors.imu.noise, wheels = sensors.wheelSpeeds.noise, lidar = sensors.lidar.noise;
   // the panel works in friendlier units (°/s, %), shown to the sliders' steps;
