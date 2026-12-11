@@ -6,6 +6,7 @@ import { SceneFrame } from "./render/frame";
 import { buildRacingLineMesh } from "./render/racingLineMesh";
 import { buildTrackScene } from "./render/trackScene";
 import { View } from "./render/view";
+import { MAX_LIDAR_BEAMS } from "./sim/sensors/lidar";
 import { Simulation } from "./sim/simulation";
 import type { TrackJSON } from "./sim/trackData";
 import { createWorld } from "./sim/world";
@@ -39,7 +40,7 @@ async function main() {
   const rig = new CameraRig(view);
   rig.setMode("chase");
 
-  const lidarView = new LidarView(world, frame, sim.sensors.lidar.config.beams);
+  const lidarView = new LidarView(world, frame, MAX_LIDAR_BEAMS);
   view.scene.add(lidarView.group);
 
   const state: PlaybackState = { timeScale: 1, paused: false };

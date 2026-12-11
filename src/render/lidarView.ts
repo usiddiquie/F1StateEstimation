@@ -24,6 +24,7 @@ export class LidarView {
   private readonly frame: SceneFrame;
   private lastScan = -1;
 
+  /** `beamCount`: the most beams a scan can have */
   constructor(world: World, frame: SceneFrame, beamCount: number) {
     this.world = world;
     this.frame = frame;

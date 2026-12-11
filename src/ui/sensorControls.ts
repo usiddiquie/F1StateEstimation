@@ -1,7 +1,7 @@
 import type GUI from "lil-gui";
 import type { LidarView } from "../render/lidarView";
 import { DEFAULT_IMU_NOISE } from "../sim/sensors/imu";
-import { DEFAULT_LIDAR_NOISE } from "../sim/sensors/lidar";
+import { DEFAULT_LIDAR_CONFIG, DEFAULT_LIDAR_NOISE, MAX_LIDAR_BEAMS } from "../sim/sensors/lidar";
 import type { SensorSuite } from "../sim/sensors/sensorSuite";
 import { DEFAULT_WHEEL_SPEED_NOISE } from "../sim/sensors/wheelSpeeds";
 import type { PlotGroup, SensorPlots } from "./sensorPlots";
@@ -21,7 +21,10 @@ const DEG = 180 / Math.PI;
  *   when new ones are drawn ("switch sensors off and on"). IMU biases also drift
  *   slowly, so their listed values creep.
  *
- * "reset noise" puts every slider back to its default and draws new biases.
+ * The lidar's "rays per scan" takes effect from its next scan.
+ *
+ * "reset noise" puts every slider back to its default (rays included) and draws
+ * new biases.
  */
 export function addSensorControls(gui: GUI, sensors: SensorSuite, lidarView: LidarView, plots: SensorPlots): GUI {
   const folder = gui.addFolder("Sensors");
@@ -95,7 +98,10 @@ export function addSensorControls(gui: GUI, sensors: SensorSuite, lidarView: Lid
 
   // ---- lidar
   const lidarFolder = folder.addFolder("Lidar");
+  const lidarConfig = sensors.lidar.config;
   sliders.push(
+    // takes effect from the next scan
+    lidarFolder.add(lidarConfig, "beams", 4, MAX_LIDAR_BEAMS, 4).name("rays per scan"),
     lidarFolder.add(ui, "lidarNoise", 0, 0.5, 0.01).name("range noise m").onChange((v: number) => (lidar.rangeNoise = v)),
     lidarFolder.add(ui, "dropout", 0, 50, 1).name("dropped beams %").onChange((v: number) => (lidar.dropout = v / 100)),
   );
@@ -111,6 +117,7 @@ export function addSensorControls(gui: GUI, sensors: SensorSuite, lidarView: Lid
       Object.assign(imu, DEFAULT_IMU_NOISE);
       Object.assign(wheels, DEFAULT_WHEEL_SPEED_NOISE);
       Object.assign(lidar, DEFAULT_LIDAR_NOISE);
+      lidarConfig.beams = DEFAULT_LIDAR_CONFIG.beams;
       Object.assign(ui, fromSensors());
       for (const s of sliders) s.updateDisplay();
       powerCycle();

@@ -4,7 +4,7 @@ import type { Segment, SegmentIndex } from "../segmentIndex";
 import type { CarState } from "../vehicle/car";
 
 export interface LidarConfig {
-  /** beams per scan, evenly spaced over a full turn */
+  /** beams per scan, evenly spaced over a full turn; at most MAX_LIDAR_BEAMS */
   beams: number;
   /** longest and shortest distance the lidar reports [m] */
   maxRange: number;
@@ -12,6 +12,9 @@ export interface LidarConfig {
   /** where the lidar sits: forward of the centre of mass [m] */
   mountForward: number;
 }
+
+/** The most beams the panel offers (0.25° apart); the 3D view has room for this many. */
+export const MAX_LIDAR_BEAMS = 1440;
 
 export const DEFAULT_LIDAR_CONFIG: LidarConfig = {
   beams: 360,
