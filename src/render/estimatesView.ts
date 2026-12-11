@@ -50,16 +50,24 @@ export class EstimatesView {
   get showUncertainty(): boolean { return this.flags.uncertainty; }
   set showUncertainty(v: boolean) { this.flags.uncertainty = v; }
 
-  /** Move everything to the filters' latest estimates. Call once a frame. */
+  /**
+   * Move everything to the filters' current estimates. Call once a frame.
+   *
+   * Asks each filter directly rather than using the bank's 20 Hz comparisons:
+   * the filters update with every IMU sample (100 Hz), so the ghost is never
+   * more than 10 ms behind, where the comparisons would leave it standing still
+   * for a couple of frames and then jumping metres to catch up.
+   */
   update(): void {
     for (const [id, view] of this.views) {
       const entry = this.bank.entries.get(id);
       view.root.visible = entry !== undefined;
-      if (!entry?.latest) continue;
+      if (!entry) continue;
       view.ghost.visible = this.flags.ghosts;
       view.trail.visible = this.flags.trails;
       view.ellipse.visible = this.flags.uncertainty;
-      view.place(entry.latest.mean, entry.latest.covariance);
+      const e = entry.estimator.estimate();
+      view.place(e.mean, e.covariance);
     }
     for (const [id, entry] of this.bank.entries) if (!this.views.has(id)) this.viewFor(id, entry);
   }
