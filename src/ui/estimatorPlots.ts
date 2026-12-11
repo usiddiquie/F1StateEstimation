@@ -1,4 +1,6 @@
+import { Ekf } from "../estimation/ekf";
 import { ESTIMATOR_KINDS, type FilterBank } from "../estimation/filterBank";
+import type { Simulation } from "../sim/simulation";
 import type { PlotPanel } from "./plotPanel";
 import { StripChart, type SeriesStyle } from "./stripChart";
 
@@ -20,10 +22,12 @@ const TRUTH = "#2b2f33";
  * - heading error [°];
  * - gyro bias: the filter's estimate (with its band) against the true bias, in
  *   black [°/s];
- * - speed scale: the same for the wheel speed scale, as % off 1.
+ * - speed scale: the same for the wheel speed scale, as % off 1;
+ * - slide error: the same for how far off the motion model's sideways speed
+ *   is: near zero on the straights, large at the tyres' limit.
  */
 export function addEstimatorPlots(panel: PlotPanel, bank: FilterBank): void {
-  // per filter kind: a band, then a line
+  // per filter kind: a band, then a line (only the running ones get data)
   const perKind = (extra: SeriesStyle[] = []) => [
     ...ESTIMATOR_KINDS.flatMap((k): SeriesStyle[] => [
       { name: `${k.name} ±3σ`, color: k.color, band: true },
@@ -38,7 +42,8 @@ export function addEstimatorPlots(panel: PlotPanel, bank: FilterBank): void {
   const heading = new StripChart("heading error °", perKind(), window);
   const bias = new StripChart("gyro bias °/s", perKind([truth]), window);
   const scale = new StripChart("speed scale − 1 %", perKind([truth]), window);
-  const charts = [along, across, heading, bias, scale];
+  const slide = new StripChart("slide error m/s", perKind([truth]), window);
+  const charts = [along, across, heading, bias, scale, slide];
   panel.addGroup("estimation", charts);
   const truthIndex = ESTIMATOR_KINDS.length * 2;
 
@@ -60,12 +65,61 @@ export function addEstimatorPlots(panel: PlotPanel, bank: FilterBank): void {
     // estimates: the band is centred on the estimate, the truth drawn separately
     both(bias, e.gyroBias.estimate * DEG, e.gyroBias.sigma * DEG);
     both(scale, (e.speedScale.estimate - 1) * 100, e.speedScale.sigma * 100);
+    both(slide, e.slideError.estimate, e.slideError.sigma);
     if (k === 0) {
       bias.push(truthIndex, e.t, e.gyroBias.truth * DEG);
       scale.push(truthIndex, e.t, (e.speedScale.truth - 1) * 100);
+      slide.push(truthIndex, e.t, e.slideError.truth);
     }
   });
   bank.onReset(() => {
     for (const c of charts) c.clear();
+  });
+}
+
+/**
+ * Adds the "EKF lidar" plots: how each lidar update went.
+ *
+ * - surprise: each scan's innovations (measured minus expected range) in the
+ *   filter's own standard deviations, as their root mean square and their
+ *   largest. If the filter is right about its uncertainty, the rms hovers
+ *   around 1; well above means it is overconfident, well below that it trusts
+ *   the lidar too little.
+ * - beams: how many of the scan's chosen beams it used and how many it
+ *   rejected as too surprising, and whether it had to widen its uncertainty
+ *   (a spike: it had become overconfident).
+ */
+export function addEkfPlots(panel: PlotPanel, bank: FilterBank, sim: Simulation): void {
+  const color = ESTIMATOR_KINDS.find((k) => k.id === "ekf")!.color;
+  const window = 30;
+  const surprise = new StripChart("EKF lidar surprise σ", [
+    { name: "rms", color, width: 1.5 },
+    { name: "largest", color: "#9aa3ab" },
+  ], window);
+  const beams = new StripChart("EKF lidar beams", [
+    { name: "used", color, width: 1.5 },
+    { name: "rejected", color: "#d1495b", width: 1.5 },
+    { name: "widened ×10", color: "#2b2f33" },
+  ], window);
+  panel.addGroup("EKF lidar", [surprise, beams]);
+
+  // the bank subscribed to the sensors first, so the update has run by now
+  sim.sensors.subscribe((e) => {
+    if (e.kind !== "lidar") return;
+    const ekf = bank.entries.get("ekf")?.estimator;
+    if (!(ekf instanceof Ekf) || !ekf.lastUpdate) return;
+    const r = ekf.lastUpdate;
+    if (r.used.length) {
+      const z = r.used.map((u) => u.normalized);
+      surprise.push(0, r.t, Math.sqrt(z.reduce((a, v) => a + v * v, 0) / z.length));
+      surprise.push(1, r.t, Math.max(...z.map(Math.abs)));
+    }
+    beams.push(0, r.t, r.used.length);
+    beams.push(1, r.t, r.rejected.length);
+    beams.push(2, r.t, r.inflations * 10);
+  });
+  bank.onReset(() => {
+    surprise.clear();
+    beams.clear();
   });
 }

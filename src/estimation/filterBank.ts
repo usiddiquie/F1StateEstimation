@@ -5,7 +5,7 @@ import { Ekf } from "./ekf";
 import { STATE, STATE_SIZE, type Estimate, type Estimator, type FilterContext, type InitialGuess } from "./estimator";
 import { diag } from "./linalg";
 import { toMeasurement } from "./measurements";
-import { slideErrorSigma } from "./models/motion";
+import { RearSlip, slideErrorSigma } from "./models/motion";
 import { compare, ErrorStats, type ErrorSample, type Truth } from "./metrics";
 
 /** A kind of filter the bank can run. */
@@ -66,14 +66,16 @@ export class FilterBank {
   readonly start: StartUncertainty;
   private readonly sim: Simulation;
   private readonly random: Random;
+  private readonly slip: RearSlip;
   private readonly sampleListeners: ((id: string, e: ErrorSample) => void)[] = [];
   private readonly resetListeners: (() => void)[] = [];
   private nextSample = 0;
 
-  constructor(sim: Simulation, enabled: string[] = ["deadReckoning"], start = DEFAULT_START_UNCERTAINTY, seed = 7) {
+  constructor(sim: Simulation, enabled: string[] = ["ekf"], start = DEFAULT_START_UNCERTAINTY, seed = 7) {
     this.sim = sim;
     this.start = { ...start };
     this.random = new Random(seed);
+    this.slip = new RearSlip(sim.options.car);
     for (const id of enabled) this.enable(id, true);
     sim.sensors.subscribe((e) => {
       const m = toMeasurement(e);
@@ -142,6 +144,9 @@ export class FilterBank {
   truth(): Truth {
     const { car, sensors } = this.sim;
     const scale = sensors.wheelSpeeds.scaleErrors;
+    // the motion model's sideways speed from the true values, against the real one
+    const tan = this.slip.at(car.ax, car.ay, car.az, car.vx).tan;
+    const modelSide = car.yawRate * this.sim.options.car.cgToRear - car.vx * tan;
     return {
       t: this.sim.time,
       x: car.x,
@@ -150,6 +155,7 @@ export class FilterBank {
       gyroBias: sensors.imu.biases.gyro[2],
       // the rear wheels' mean reads (scale[2] + scale[3]) / 2 times too fast
       speedScale: 2 / (scale[2] + scale[3]),
+      slideError: car.vy - modelSide,
     };
   }
 

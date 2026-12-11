@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { FilterBank } from "./estimation/filterBank";
 import { CameraRig } from "./render/cameraRig";
 import { CarMesh } from "./render/carMesh";
+import { EkfLidarView } from "./render/ekfLidarView";
 import { EstimatesView } from "./render/estimatesView";
 import { LidarView } from "./render/lidarView";
 import { SceneFrame } from "./render/frame";
@@ -14,7 +15,7 @@ import type { TrackJSON } from "./sim/trackData";
 import { createWorld } from "./sim/world";
 import { buildControls, type PlaybackState } from "./ui/controls";
 import { addEstimatorControls } from "./ui/estimatorControls";
-import { addEstimatorPlots } from "./ui/estimatorPlots";
+import { addEkfPlots, addEstimatorPlots } from "./ui/estimatorPlots";
 import { Hud } from "./ui/hud";
 import { PlotPanel } from "./ui/plotPanel";
 import { addSensorControls } from "./ui/sensorControls";
@@ -51,18 +52,21 @@ async function main() {
   view.scene.add(lidarView.group);
   const estimatesView = new EstimatesView(world, frame, sim.options.car, bank);
   view.scene.add(estimatesView.group);
+  const ekfLidarView = new EkfLidarView(world, frame, bank);
+  view.scene.add(ekfLidarView.group);
 
   const state: PlaybackState = { timeScale: 1, paused: false };
   const hud = new Hud(document.body);
   const plots = new PlotPanel(document.body, () => sim.time);
   addEstimatorPlots(plots, bank);
+  addEkfPlots(plots, bank, sim);
   addSensorPlots(plots, sim);
   const gui = buildControls(sim, rig, state, () => {
     resetCar();
     plots.clear();
   });
   gui.add(plots, "show", plots.names).name("plots");
-  addEstimatorControls(gui, bank, estimatesView);
+  addEstimatorControls(gui, bank, estimatesView, ekfLidarView);
   addSensorControls(gui, sim.sensors, lidarView);
 
   // real-time stepping: run as many fixed physics steps as the frame's time covers
@@ -79,6 +83,7 @@ async function main() {
     rig.update(carMesh.group.position, sim.car.yaw, dt);
     lidarView.update(sim.sensors.latest.lidar, sim.car.z);
     estimatesView.update();
+    ekfLidarView.update();
     hud.update(sim, bank, state.timeScale, state.paused);
     plots.draw();
   });
@@ -95,7 +100,7 @@ async function main() {
       view.camera.position.copy(target).add(new THREE.Vector3(...offset));
       view.controls.update();
     };
-    Object.assign(window, { THREE, view, world, frame, sim, bank, rig, state, racingLine, lidarView, estimatesView, plots, lookAt });
+    Object.assign(window, { THREE, view, world, frame, sim, bank, rig, state, racingLine, lidarView, estimatesView, ekfLidarView, plots, lookAt });
   }
 }
 

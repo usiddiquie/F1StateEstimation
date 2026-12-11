@@ -36,7 +36,7 @@ export const DEFAULT_EKF_OPTIONS: EkfOptions = {
   beamsPerScan: 36,
   gate: 3,
   minIncidence: 0.25,
-  modelError: 0.05,
+  modelError: 0.01,
   lostShare: 0.5,
   inflation: 4,
   maxInflations: 3,

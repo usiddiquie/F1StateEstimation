@@ -10,6 +10,8 @@ export interface Truth {
   heading: number;
   gyroBias: number;
   speedScale: number;
+  /** what the motion model's slide estimate gets wrong right now [m/s] */
+  slideError: number;
 }
 
 /**
@@ -31,6 +33,7 @@ export interface ErrorSample {
   sigmaHeading: number;
   gyroBias: { estimate: number; sigma: number; truth: number };
   speedScale: { estimate: number; sigma: number; truth: number };
+  slideError: { estimate: number; sigma: number; truth: number };
   /**
    * Normalised estimation error squared for the pose (x, y, heading): the error
    * measured in the filter's own standard deviations, squared and summed. A
@@ -72,6 +75,7 @@ export function compare(e: Estimate, truth: Truth): ErrorSample {
     sigmaHeading: sd(STATE.heading),
     gyroBias: { estimate: m[STATE.gyroBias], sigma: sd(STATE.gyroBias), truth: truth.gyroBias },
     speedScale: { estimate: m[STATE.speedScale], sigma: sd(STATE.speedScale), truth: truth.speedScale },
+    slideError: { estimate: m[STATE.slideError], sigma: sd(STATE.slideError), truth: truth.slideError },
     nees,
   };
 }

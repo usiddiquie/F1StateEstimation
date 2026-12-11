@@ -61,7 +61,7 @@ describe("dead reckoning", () => {
 describe("filter bank", () => {
   it("compares the filters with the truth 20 times a second", () => {
     const sim = new Simulation(world);
-    const bank = new FilterBank(sim);
+    const bank = new FilterBank(sim, ["deadReckoning"]);
     const times: number[] = [];
     bank.onSample((id, e) => id === "deadReckoning" && times.push(e.t));
     sim.advance(2);
@@ -71,7 +71,7 @@ describe("filter bank", () => {
 
   it("starts the filters again when the car is moved", () => {
     const sim = new Simulation(world);
-    const bank = new FilterBank(sim);
+    const bank = new FilterBank(sim, ["deadReckoning"]);
     let resets = 0;
     bank.onReset(() => resets++);
     sim.advance(5);

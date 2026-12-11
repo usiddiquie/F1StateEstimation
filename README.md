@@ -6,10 +6,10 @@ estimate its state (later, SLAM).
 
 Current stage: **a car with its own dynamics, driven round the racing line by a
 path-following controller, carrying an IMU, wheel speed sensors and a 2D
-lidar, with a framework for state estimators and a dead-reckoning baseline**.
-You can change the road's grip, and whether the controller knows about it, and
-each sensor's noise. The Bayes filters (EKF, UKF, particle filter) that
-estimate the car's state from the sensors come next.
+lidar, and an extended Kalman filter (EKF) that tracks it from those sensors to
+within a few centimetres**. You can change the road's grip, and whether the
+controller knows about it, and each sensor's noise. The UKF and particle filter
+come next.
 
 ## Running it
 
@@ -103,16 +103,22 @@ All in `src/estimation/` (no three.js). Every filter implements one interface,
   (`measurements.ts`), so a filter can't peek;
 - it reports an **estimate**: a state vector and its covariance.
 
-The state is `[x, y, heading, gyroBias, speedScale]`. Speed isn't in it: the
-wheel speeds measure it 100 times a second, so it is an input. The two biases
-are: left alone, the gyro bias turns into a heading error that grows with time,
-and a tyre size error into a distance error that grows with every metre.
+The state is `[x, y, heading, gyroBias, speedScale, slideError]`. Speed isn't
+in it: the wheel speeds measure it 100 times a second, so it is an input. The
+two biases are: left alone, the gyro bias turns into a heading error that grows
+with time, and a tyre size error into a distance error that grows with every
+metre.
 
 All filters share one **motion model** (`models/motion.ts`), driven by the yaw
-gyro, the rear wheel speeds and the sideways accelerometer. The rear axle is
-assumed to move the way its tyres point, give or take the slip angle the tyre
-curve gives for the sideways acceleration; what that leaves out (downforce,
-load shifts) is process noise. With perfect sensors it drifts about 6 m a lap.
+gyro, the rear wheel speeds and the accelerometer, with the inputs averaged
+over each 10 ms step. The rear axle moves the way its tyres point, give or take
+their slip angle: the tyre curve read backwards for the share of grip the
+cornering takes, from the full rear-tyre load (vertical acceleration, load
+shifted by braking, downforce, load sensitivity). Below 90% of the rear grip
+that predicts the car's sideways speed to 0.1–0.35 m/s. At the limit the curve
+is flat and the slip can't be told from the force, so what the model gets
+wrong is tracked as `slideError`: a state that fades over 0.5 s and whose
+spread follows how hard the tyres are working.
 
 `FilterBank` runs the filters on one stream of measurements, starts them again
 whenever the car is moved (from the true pose plus an error the size of a GPS
@@ -124,13 +130,18 @@ a filter that is honest about its uncertainty.
 | Filter | |
 |---|---|
 | Dead reckoning (`deadReckoning.ts`) | The baseline: integrates the motion model and its covariance, never looks at the lidar. The default gyro bias turns the heading by ~50° in a lap. |
+| EKF (`ekf.ts`) | Predicts as dead reckoning does. Each lidar scan, ~36 beams are cast against the map from the estimated pose (`models/lidar.ts`, with the range's derivatives by the pose) and applied one at a time; beams over 3σ out are rejected, and if most of a scan is, the filter widens its uncertainty and tries again. About 3 cm rms position error, 0.01° heading, NEES ~3; it works out the gyro bias and tyre size within a lap. |
 
-In the browser, the Estimation folder chooses which filters run and what is
-drawn for each: a translucent car at its estimate, the trail of its estimates,
-and its 3σ ellipse (where it is 99% sure the car is). The "estimation" plots
-show each filter's errors inside a shaded band of ±3σ of its own uncertainty:
-an honest filter keeps its line inside its band. `npm run laps` prints each
-filter's errors per lap.
+In the browser, the Estimation folder chooses which filters run (the EKF, by
+default) and what is drawn for each: a translucent car at its estimate, the
+trail of its estimates, and its 3σ ellipse (where it is 99% sure the car is).
+The "estimation" plots show each filter's errors inside a shaded band of ±3σ of
+its own uncertainty (an honest filter keeps its line inside its band), and its
+bias and slide estimates against the truth. For the EKF, "show EKF beam
+matches" marks where it expected each beam to hit (green used, red rejected),
+and the "EKF lidar" plots show how surprised each scan left it, in its own σ
+(about 1 if it is honest), and how many beams it used and rejected. `npm run
+laps` prints each filter's errors per lap.
 
 ## How the code is organised
 
@@ -164,6 +175,7 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/render/cameraRig.ts` | Chase, orbit and free camera |
 | `src/render/lidarView.ts` | The latest lidar scan: hits as dots, optionally the beams |
 | `src/render/estimatesView.ts` | Each filter's estimate: ghost car, trail, 3σ ellipse |
+| `src/render/ekfLidarView.ts` | Where the EKF expected the beams of the last scan to hit |
 | `src/ui/` | Control panel (lil-gui), HUD, live plots (sensors, estimation) |
 | `src/main.ts` | Loads the track, runs the simulation in real time and draws it |
 

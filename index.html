@@ -9,13 +9,14 @@
       canvas { display: block; }
       .plots {
         position: fixed; left: 12px; top: 12px; width: 320px; display: flex; flex-direction: column; gap: 6px;
-        pointer-events: none;
+        /* stops above the HUD; scrolls if a group has more charts than fit */
+        max-height: calc(100vh - 290px); overflow-y: auto;
       }
       .chart { background: rgba(255, 255, 255, 0.78); border-radius: 6px; padding: 5px 8px 6px; }
       .chart-head { font: 11px ui-monospace, Menlo, monospace; color: #2b2f33; display: flex; gap: 10px; flex-wrap: wrap; }
       .chart-title { font-weight: 600; margin-right: auto; }
       .chart-key i { display: inline-block; width: 10px; height: 2px; margin: 0 4px 3px 0; vertical-align: middle; }
-      .chart canvas { display: block; width: 100%; height: 60px; margin-top: 3px; }
+      .chart canvas { display: block; width: 100%; height: 50px; margin-top: 3px; }
       .hud {
         position: fixed; left: 12px; bottom: 12px; margin: 0; padding: 10px 14px;
         font: 12px/1.45 ui-monospace, Menlo, monospace; color: #2b2f33;
