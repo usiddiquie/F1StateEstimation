@@ -80,6 +80,7 @@ export class Simulation {
   /** times the car has been put back on the track since the start */
   recoveries = 0;
 
+  private readonly carMovedListeners: (() => void)[] = [];
   private nextControl = 0;
   private lapStart = 0;
   private lapCount = 0;
@@ -150,6 +151,17 @@ export class Simulation {
     this.lastCentreS = centre;
     this.stuckFor = 0;
     this.sensors.restart(this.time);
+    for (const l of this.carMovedListeners) l();
+  }
+
+  /**
+   * Call `listener` whenever the car is put somewhere new (placed, or towed back
+   * after getting stuck): anything tracking it, like a filter, has to start
+   * again. Returns a function that stops it.
+   */
+  onCarMoved(listener: () => void): () => void {
+    this.carMovedListeners.push(listener);
+    return () => this.carMovedListeners.splice(this.carMovedListeners.indexOf(listener), 1);
   }
 
   /**

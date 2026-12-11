@@ -1,0 +1,65 @@
+import type { Estimate, Estimator, FilterContext, InitialGuess } from "./estimator";
+import { add, sandwich, symmetrize, type Matrix, type Vector } from "./linalg";
+import type { ImuMeasurement, LidarMeasurement, WheelSpeedMeasurement } from "./measurements";
+import {
+  motionJacobians, motionNoiseFrom, predictState, processNoise, RearSlip, wheelSpeedOf, type MotionNoise,
+} from "./models/motion";
+
+/**
+ * The baseline: integrate the gyro and wheel speeds and never look at the lidar.
+ *
+ * It keeps track of its own uncertainty the same way the EKF will between
+ * lidar scans (the covariance pushed through the motion model's derivatives),
+ * so its ±3σ band grows for ever. Its biases stay at their starting guesses,
+ * since nothing ever corrects them: the heading error grows with the gyro bias,
+ * and the position error with the heading error and the tyre size error.
+ *
+ * Every other filter has to beat this.
+ */
+export class DeadReckoning implements Estimator {
+  readonly name: string = "dead reckoning";
+  protected readonly ctx: FilterContext;
+  protected readonly noise: MotionNoise;
+  protected readonly slip: RearSlip;
+  protected t = 0;
+  protected mean: Vector = [];
+  protected cov: Matrix = [];
+  /** the latest rear wheel speed, held until the next reading */
+  protected wheelSpeed = 0;
+
+  constructor(ctx: FilterContext) {
+    this.ctx = ctx;
+    this.noise = motionNoiseFrom(ctx.imuNoise, ctx.wheelSpeedNoise);
+    this.slip = new RearSlip(ctx.car);
+  }
+
+  reset(start: InitialGuess): void {
+    this.t = start.t;
+    this.mean = start.mean.slice();
+    this.cov = start.covariance.map((r) => r.slice());
+    this.wheelSpeed = 0;
+  }
+
+  /** The IMU drives the prediction: move the state forward to this sample's time. */
+  onImu(m: ImuMeasurement): void {
+    const dt = m.t - this.t;
+    this.t = m.t;
+    if (dt <= 0) return;
+    const u = { gyroYaw: m.gyro[2], wheelSpeed: this.wheelSpeed, lateralAccel: m.accel[1] };
+    const { F, G } = motionJacobians(this.mean, u, dt, this.ctx.car, this.slip);
+    this.cov = symmetrize(add(sandwich(F, this.cov), processNoise(this.mean, G, dt, this.noise)));
+    this.mean = predictState(this.mean, u, dt, this.ctx.car, this.slip);
+  }
+
+  onWheelSpeeds(m: WheelSpeedMeasurement): void {
+    this.wheelSpeed = wheelSpeedOf(m);
+  }
+
+  onLidar(_m: LidarMeasurement): void {
+    // dead reckoning ignores the lidar
+  }
+
+  estimate(): Estimate {
+    return { t: this.t, mean: this.mean.slice(), covariance: this.cov.map((r) => r.slice()) };
+  }
+}
