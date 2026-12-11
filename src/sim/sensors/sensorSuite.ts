@@ -53,16 +53,20 @@ export class SensorSuite {
     return () => this.listeners.splice(this.listeners.indexOf(listener), 1);
   }
 
-  /** Take whichever readings are due at time `t`. */
+  /**
+   * Take whichever readings are due at time `t`. Readings taken at the same
+   * moment go out wheel speeds first, then IMU, then lidar: filters predict on
+   * each IMU sample, and then have that moment's wheel speeds to hand.
+   */
   step(t: number, car: CarState): void {
     const eps = 1e-9;
-    if (t >= this.next.imu - eps) {
-      this.next.imu += 1 / this.rates.imu;
-      this.emit({ kind: "imu", reading: (this.latest.imu = this.imu.sample(t, car)) });
-    }
     if (t >= this.next.wheelSpeeds - eps) {
       this.next.wheelSpeeds += 1 / this.rates.wheelSpeeds;
       this.emit({ kind: "wheelSpeeds", reading: (this.latest.wheelSpeeds = this.wheelSpeeds.sample(t, car)) });
+    }
+    if (t >= this.next.imu - eps) {
+      this.next.imu += 1 / this.rates.imu;
+      this.emit({ kind: "imu", reading: (this.latest.imu = this.imu.sample(t, car)) });
     }
     if (t >= this.next.lidar - eps) {
       this.next.lidar += 1 / this.rates.lidar;

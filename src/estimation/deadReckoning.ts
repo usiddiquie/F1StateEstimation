@@ -3,6 +3,7 @@ import { add, sandwich, symmetrize, type Matrix, type Vector } from "./linalg";
 import type { ImuMeasurement, LidarMeasurement, WheelSpeedMeasurement } from "./measurements";
 import {
   motionJacobians, motionNoiseFrom, predictState, processNoise, RearSlip, wheelSpeedOf, type MotionNoise,
+  INPUTS, type OdometryInput,
 } from "./models/motion";
 
 /**
@@ -26,6 +27,8 @@ export class DeadReckoning implements Estimator {
   protected cov: Matrix = [];
   /** the latest rear wheel speed, held until the next reading */
   protected wheelSpeed = 0;
+  /** the inputs at the end of the last step, to average with the next */
+  protected lastInput: OdometryInput | null = null;
 
   constructor(ctx: FilterContext) {
     this.ctx = ctx;
@@ -38,16 +41,32 @@ export class DeadReckoning implements Estimator {
     this.mean = start.mean.slice();
     this.cov = start.covariance.map((r) => r.slice());
     this.wheelSpeed = 0;
+    this.lastInput = null;
   }
 
-  /** The IMU drives the prediction: move the state forward to this sample's time. */
+  /**
+   * The IMU drives the prediction: move the state forward to this sample's time,
+   * with the inputs averaged over the step (this sample's and the last one's).
+   * The sensors deliver the wheel speeds before the IMU sample taken at the
+   * same moment, so `wheelSpeed` is already this moment's.
+   */
   onImu(m: ImuMeasurement): void {
     const dt = m.t - this.t;
+    const now: OdometryInput = {
+      gyroYaw: m.gyro[2],
+      wheelSpeed: this.wheelSpeed,
+      forwardAccel: m.accel[0],
+      lateralAccel: m.accel[1],
+      verticalAccel: m.accel[2],
+    };
+    const last = this.lastInput ?? now;
+    this.lastInput = now;
     this.t = m.t;
     if (dt <= 0) return;
-    const u = { gyroYaw: m.gyro[2], wheelSpeed: this.wheelSpeed, lateralAccel: m.accel[1] };
-    const { F, G } = motionJacobians(this.mean, u, dt, this.ctx.car, this.slip);
-    this.cov = symmetrize(add(sandwich(F, this.cov), processNoise(this.mean, G, dt, this.noise)));
+    const u = { ...now };
+    for (const k of INPUTS) u[k] = (last[k] + now[k]) / 2;
+    const { F, G, usage } = motionJacobians(this.mean, u, dt, this.ctx.car, this.slip);
+    this.cov = symmetrize(add(sandwich(F, this.cov), processNoise(G, dt, this.noise, usage)));
     this.mean = predictState(this.mean, u, dt, this.ctx.car, this.slip);
   }
 

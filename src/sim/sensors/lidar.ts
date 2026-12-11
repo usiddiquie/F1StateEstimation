@@ -50,7 +50,7 @@ export interface LidarScan {
    * Where the lidar really was (world frame), for drawing the scan and judging
    * filters. A filter must not read this.
    */
-  truth: { x: number; y: number; heading: number; ranges: Float32Array };
+  truth: { x: number; y: number; heading: number; ranges: Float64Array };
 }
 
 /**
@@ -104,13 +104,19 @@ export class Lidar {
 /**
  * Exact range along each of `beams` rays from (x, y), the first at `heading`,
  * to the nearest of `segments`; Infinity where none is within `maxRange`.
+ * If `hits` is given, it is filled with the index in `segments` of the segment
+ * each beam hit (-1 for none).
  */
 export function castRays(
   segments: readonly Segment<unknown>[], x: number, y: number, heading: number, beams: number, maxRange: number,
-): Float32Array {
-  const ranges = new Float32Array(beams).fill(Infinity);
+  hits?: Int32Array,
+): Float64Array {
+  // full precision: filters take derivatives of these
+  const ranges = new Float64Array(beams).fill(Infinity);
+  hits?.fill(-1);
   const step = (2 * Math.PI) / beams;
-  for (const sg of segments) {
+  for (let s = 0; s < segments.length; s++) {
+    const sg = segments[s];
     // the beams that can hit this segment lie between the directions of its ends
     const a0 = angleDiff(heading, Math.atan2(sg.ay - y, sg.ax - x));
     const a1 = angleDiff(heading, Math.atan2(sg.by - y, sg.bx - x));
@@ -127,7 +133,10 @@ export function castRays(
       const wx = sg.ax - x, wy = sg.ay - y;
       const r = (wx * ey - wy * ex) / den;
       const u = (wx * dy - wy * dx) / den;
-      if (r > 0 && r <= maxRange && u >= -1e-9 && u <= 1 + 1e-9 && r < ranges[i]) ranges[i] = r;
+      if (r > 0 && r <= maxRange && u >= -1e-9 && u <= 1 + 1e-9 && r < ranges[i]) {
+        ranges[i] = r;
+        if (hits) hits[i] = s;
+      }
     }
   }
   return ranges;

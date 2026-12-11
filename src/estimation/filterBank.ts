@@ -1,9 +1,11 @@
 import { Random } from "../sim/random";
 import type { Simulation } from "../sim/simulation";
 import { DeadReckoning } from "./deadReckoning";
+import { Ekf } from "./ekf";
 import { STATE, STATE_SIZE, type Estimate, type Estimator, type FilterContext, type InitialGuess } from "./estimator";
 import { diag } from "./linalg";
 import { toMeasurement } from "./measurements";
+import { slideErrorSigma } from "./models/motion";
 import { compare, ErrorStats, type ErrorSample, type Truth } from "./metrics";
 
 /** A kind of filter the bank can run. */
@@ -18,6 +20,7 @@ export interface EstimatorKind {
 /** Every filter there is, in the order they appear in the panel. */
 export const ESTIMATOR_KINDS: EstimatorKind[] = [
   { id: "deadReckoning", name: "dead reckoning", color: "#7b5ea7", create: (ctx) => new DeadReckoning(ctx) },
+  { id: "ekf", name: "EKF", color: "#2a9d8f", create: (ctx) => new Ekf(ctx) },
 ];
 
 /**
@@ -178,12 +181,13 @@ export class FilterBank {
     mean[STATE.heading] = truth.heading + this.random.gaussian(heading);
     mean[STATE.gyroBias] = 0;
     mean[STATE.speedScale] = 1;
+    mean[STATE.slideError] = 0;
     // tiny floors keep the covariance invertible when a slider is at zero
     const v = (sd: number) => Math.max(sd * sd, 1e-12);
     return {
       t: this.sim.time,
       mean,
-      covariance: diag([v(position), v(position), v(heading), v(biasSigma), v(scaleSigma)]),
+      covariance: diag([v(position), v(position), v(heading), v(biasSigma), v(scaleSigma), v(slideErrorSigma(0.5))]),
     };
   }
 

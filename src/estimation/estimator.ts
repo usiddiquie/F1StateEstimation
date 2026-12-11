@@ -9,7 +9,7 @@ import type { ImuMeasurement, LidarMeasurement, WheelSpeedMeasurement } from "./
 /**
  * The state every filter estimates, as a vector:
  *
- *   [ x, y, heading, gyroBias, speedScale ]
+ *   [ x, y, heading, gyroBias, speedScale, slideError ]
  *
  * - x, y: position of the car's centre of mass [m], heading [rad, anticlockwise
  *   from east];
@@ -17,14 +17,19 @@ import type { ImuMeasurement, LidarMeasurement, WheelSpeedMeasurement } from "./
  *   error that grows with time, so the filter estimates it;
  * - speedScale: what to multiply the rear wheels' speed by to get the true
  *   speed (about 1; tyre size errors make it 0.99 or 1.01). Left alone it
- *   turns into a distance error that grows with every metre driven.
+ *   turns into a distance error that grows with every metre driven;
+ * - slideError: how far the motion model's sideways speed is off [m/s]. The
+ *   model works out how much the rear tyres slide from the sideways
+ *   acceleration, but leaves out downforce, load shifts and the road's real
+ *   grip; the error that leaves lasts a couple of seconds at a time, so it is
+ *   tracked as a state that fades back towards zero (see models/motion.ts).
  *
  * Speed itself is not in the state: the wheel speeds measure it directly, 100
  * times a second, so it is an input to the motion model (see models/motion.ts).
  */
-export const STATE = { x: 0, y: 1, heading: 2, gyroBias: 3, speedScale: 4 } as const;
-export const STATE_SIZE = 5;
-export const STATE_NAMES = ["x", "y", "heading", "gyro bias", "speed scale"] as const;
+export const STATE = { x: 0, y: 1, heading: 2, gyroBias: 3, speedScale: 4, slideError: 5 } as const;
+export const STATE_SIZE = 6;
+export const STATE_NAMES = ["x", "y", "heading", "gyro bias", "speed scale", "slide error"] as const;
 
 /** A filter's answer: its best guess and how unsure it is. */
 export interface Estimate {
