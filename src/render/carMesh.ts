@@ -56,7 +56,7 @@ export class CarMesh {
     this.group.traverse((o) => {
       if (!(o as THREE.Mesh).isMesh) return;
       o.castShadow = o.receiveShadow = true;
-      // over the filters' ellipses, under their dots (see estimatesView). Only on
+      // over the filters' ellipses and dots (see estimatesView). Only on
       // meshes: three.js sorts first by the nearest group's renderOrder
       o.renderOrder = CAR_ORDER;
     });

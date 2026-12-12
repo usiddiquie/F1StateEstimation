@@ -193,14 +193,10 @@ function discMaterial(o: { color: string; edgeColor: string; fillCentre: number;
   });
 }
 
-/**
- * Order of drawing: the ground and everything else (0), the ellipse, the car,
- * then the dot: a good filter's dot is usually under the car, and would be
- * hidden.
- */
+/** Order of drawing: the ground and everything else (0), the ellipse, the dot, then the car. */
 export const ELLIPSE_ORDER = 1;
-export const CAR_ORDER = 2;
-export const MARKER_ORDER = 3;
+export const MARKER_ORDER = 2;
+export const CAR_ORDER = 3;
 
 class FilterView {
   readonly root = new THREE.Group();
