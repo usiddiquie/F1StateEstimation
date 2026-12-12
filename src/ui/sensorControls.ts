@@ -1,9 +1,9 @@
 import type GUI from "lil-gui";
-import type { LidarView } from "../render/lidarView";
 import { DEFAULT_IMU_NOISE } from "../sim/sensors/imu";
 import { DEFAULT_LIDAR_CONFIG, DEFAULT_LIDAR_NOISE, MAX_LIDAR_BEAMS } from "../sim/sensors/lidar";
 import type { SensorSuite } from "../sim/sensors/sensorSuite";
 import { DEFAULT_WHEEL_SPEED_NOISE } from "../sim/sensors/wheelSpeeds";
+import type { LidarPlot } from "./lidarPlot";
 
 const DEG = 180 / Math.PI;
 
@@ -20,15 +20,17 @@ const DEG = 180 / Math.PI;
  *   when new ones are drawn ("switch sensors off and on"). IMU biases also drift
  *   slowly, so their listed values creep.
  *
- * The lidar's "rays per scan" takes effect from its next scan.
+ * The lidar's "rays per scan" takes effect from its next scan. Its latest scan
+ * is plotted in the bottom left (see LidarPlot), out to "lidar plot: range";
+ * the "lidar" button under it shows and hides it.
  *
  * "reset noise" puts every slider back to its default (rays included) and draws
  * new biases.
  */
-export function addSensorControls(gui: GUI, sensors: SensorSuite, lidarView: LidarView): GUI {
+export function addSensorControls(gui: GUI, sensors: SensorSuite, lidarPlot: LidarPlot): GUI {
   const folder = gui.addFolder("Sensors");
-  folder.add(lidarView, "showHits").name("show lidar hits");
-  folder.add(lidarView, "showBeams").name("show lidar beams");
+  folder.add(lidarPlot, "showBeams").name("lidar plot: beams");
+  folder.add(lidarPlot, "range", 10, sensors.lidar.config.maxRange, 5).name("lidar plot: range m");
 
   const imu = sensors.imu.noise, wheels = sensors.wheelSpeeds.noise, lidar = sensors.lidar.noise;
   // the panel works in friendlier units (°/s, %), shown to the sliders' steps;

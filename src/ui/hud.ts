@@ -12,12 +12,12 @@ export function formatLapTime(t: number): string {
  * is from the racing line.
  */
 export class Hud {
-  private readonly el: HTMLElement;
+  readonly element: HTMLElement;
 
   constructor(container: HTMLElement) {
-    this.el = document.createElement("pre");
-    this.el.className = "hud";
-    container.appendChild(this.el);
+    this.element = document.createElement("pre");
+    this.element.className = "hud";
+    container.appendChild(this.element);
   }
 
   update(sim: Simulation, bank: FilterBank, timeScale: number, paused: boolean): void {
@@ -52,6 +52,6 @@ export class Hud {
       }
     }
     lines.push("", paused ? "paused" : `time ×${timeScale}`);
-    this.el.textContent = lines.join("\n");
+    this.element.textContent = lines.join("\n");
   }
 }

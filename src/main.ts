@@ -4,21 +4,21 @@ import { CameraRig } from "./render/cameraRig";
 import { CarMesh } from "./render/carMesh";
 import { BeamMatchView } from "./render/beamMatchView";
 import { EstimatesView } from "./render/estimatesView";
-import { LidarView } from "./render/lidarView";
 import { SceneFrame } from "./render/frame";
 import { buildRacingLineMesh } from "./render/racingLineMesh";
 import { BakedLighting } from "./render/bakedLighting";
 import { buildEnvironment } from "./render/sky";
 import { buildTrackScene } from "./render/trackScene";
 import { View } from "./render/view";
-import { MAX_LIDAR_BEAMS } from "./sim/sensors/lidar";
 import { Simulation } from "./sim/simulation";
 import type { TrackJSON } from "./sim/trackData";
 import { createWorld } from "./sim/world";
 import { buildControls, type PlaybackState } from "./ui/controls";
 import { addEstimatorControls } from "./ui/estimatorControls";
 import { addEstimatorPlots, addLidarPlots } from "./ui/estimatorPlots";
+import { Dock } from "./ui/dock";
 import { Hud } from "./ui/hud";
+import { LidarPlot } from "./ui/lidarPlot";
 import { PlotPanel } from "./ui/plotPanel";
 import { addSensorControls } from "./ui/sensorControls";
 import { addSensorPlots } from "./ui/sensorPlots";
@@ -52,27 +52,31 @@ async function main() {
   const rig = new CameraRig(view);
   rig.setMode("chase");
 
-  const lidarView = new LidarView(world, frame, MAX_LIDAR_BEAMS);
-  view.scene.add(lidarView.group);
   const estimatesView = new EstimatesView(world, frame, bank);
   view.scene.add(estimatesView.group);
   const beamViews = ESTIMATOR_KINDS.filter((k) => k.lidar).map((k) => new BeamMatchView(world, frame, bank, k.id));
   for (const b of beamViews) view.scene.add(b.group);
 
   const state: PlaybackState = { timeScale: 1, paused: false };
-  const hud = new Hud(document.body);
+  // bottom left: the HUD and the lidar plot, each with a button to show or hide it
+  const dock = new Dock(document.body);
+  const hud = new Hud(dock.container);
+  dock.add("stats", hud.element);
   const plots = new PlotPanel(document.body, () => sim.time);
   addEstimatorPlots(plots, bank);
   addLidarPlots(plots, bank, sim);
   addSensorPlots(plots, sim);
   plots.show = "none";
+  const { length, width } = sim.options.car;
+  const lidarPlot = new LidarPlot(dock.container, { length, width, mountForward: sim.sensors.lidar.config.mountForward });
+  dock.add("lidar", lidarPlot.element);
   const gui = buildControls(sim, rig, state, () => {
     resetCar();
     plots.clear();
   });
   gui.add(plots, "show", plots.names).name("plots");
   addEstimatorControls(gui, bank, estimatesView, beamViews);
-  addSensorControls(gui, sim.sensors, lidarView);
+  addSensorControls(gui, sim.sensors, lidarPlot);
   gui.close();
 
   // the baked sunlight on the road under the car, averaged from nose to tail so
@@ -101,11 +105,11 @@ async function main() {
     view.lighting.follow(carMesh.group.position);
     if (baked) carMesh.setSunlight(sunOnCar());
     rig.update(carMesh.group.position, sim.car.yaw, dt);
-    lidarView.update(sim.sensors.latest.lidar, sim.car.z);
     estimatesView.update();
     for (const b of beamViews) b.update();
     hud.update(sim, bank, state.timeScale, state.paused);
     plots.draw();
+    lidarPlot.update(sim.sensors.latest.lidar);
   });
 
   // in development, expose the main objects to the browser console for poking around;
@@ -120,7 +124,7 @@ async function main() {
       view.camera.position.copy(target).add(new THREE.Vector3(...offset));
       view.controls.update();
     };
-    Object.assign(window, { THREE, view, world, frame, sim, bank, rig, state, carMesh, baked, racingLine, lidarView, estimatesView, beamViews, plots, lookAt });
+    Object.assign(window, { THREE, view, world, frame, sim, bank, rig, state, carMesh, baked, racingLine, lidarPlot, estimatesView, beamViews, plots, lookAt });
   }
 }
 

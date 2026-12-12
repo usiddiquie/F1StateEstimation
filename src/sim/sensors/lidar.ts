@@ -13,7 +13,7 @@ export interface LidarConfig {
   mountForward: number;
 }
 
-/** The most beams the panel offers (0.25° apart); the 3D view has room for this many. */
+/** The most beams the panel offers (0.25° apart). */
 export const MAX_LIDAR_BEAMS = 1440;
 
 export const DEFAULT_LIDAR_CONFIG: LidarConfig = {
