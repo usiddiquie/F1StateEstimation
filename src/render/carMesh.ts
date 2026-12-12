@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { assetUrl } from "../assetUrl";
 import type { CarState } from "../sim/vehicle/car";
 import type { VehicleParams } from "../sim/vehicle/params";
 import { shadeSunBy } from "./bakedLighting";
 import type { SceneFrame } from "./frame";
 
-const MODEL_URL = "/models/race_car.glb";
+const MODEL_URL = assetUrl("models/race_car.glb");
 /** the model's painted materials: given a glossy clear coat over their colour */
 const PAINTS = new Set(["RC_Paint", "RC_LightRed"]);
 

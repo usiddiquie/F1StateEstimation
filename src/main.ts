@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { assetUrl } from "./assetUrl";
 import { ESTIMATOR_KINDS } from "./estimation/kinds";
 import { WorkerBank } from "./estimation/workerBank";
 import { CameraRig } from "./render/cameraRig";
@@ -26,7 +27,7 @@ import { addSensorPlots } from "./ui/sensorPlots";
 import { TheoryPane } from "./ui/theoryPane";
 
 async function main() {
-  const json = (await (await fetch("/tracks/spa.json")).json()) as TrackJSON;
+  const json = (await (await fetch(assetUrl("tracks/spa.json"))).json()) as TrackJSON;
   const world = createWorld(json);
   const { track } = world;
   // heights in the scene are relative to the lowest point of the track

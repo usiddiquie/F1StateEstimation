@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { assetUrl } from "../assetUrl";
 import { hashPositions, ribbonSurfaceToTexel, type BakedLightingInfo } from "./bakedLightingLayout";
 import { SUN_FROM } from "./lighting";
 
@@ -33,7 +34,7 @@ export class BakedLighting {
 
   /** Load the bake for track `id`, or null (with a warning) if there is none. */
   static async load(id: string): Promise<BakedLighting | null> {
-    const url = (suffix: string) => `/tracks/${id}.lighting.${suffix}`;
+    const url = (suffix: string) => assetUrl(`tracks/${id}.lighting.${suffix}`);
     try {
       const res = await fetch(url("json"));
       if (!res.ok || !res.headers.get("content-type")?.includes("json")) throw new Error(`${url("json")}: ${res.status}`);
