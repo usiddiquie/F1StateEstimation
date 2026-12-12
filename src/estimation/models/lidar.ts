@@ -1,4 +1,5 @@
-import type { SegmentIndex } from "../../sim/segmentIndex";
+import { angleDiff } from "../../sim/angles";
+import type { Segment, SegmentIndex } from "../../sim/segmentIndex";
 import { castRays, type LidarConfig } from "../../sim/sensors/lidar";
 import { STATE, STATE_SIZE } from "../estimator";
 import type { Vector } from "../linalg";
@@ -84,4 +85,59 @@ export function predictedRanges(
   const px = s[STATE.x] + lidar.mountForward * Math.cos(h), py = s[STATE.y] + lidar.mountForward * Math.sin(h);
   const ranges = castRays(map.near(px, py, lidar.maxRange), px, py, h, beamCount, lidar.maxRange);
   return beams.map((i) => ranges[i]);
+}
+
+/**
+ * A fixed set of a scan's beams, cast cheaply from many nearby poses: what a
+ * particle filter needs, a few hundred times per scan. The same geometry as
+ * castRays, but beams outside the set cost nothing and the beams' directions
+ * relative to the car are worked out once.
+ */
+export class BeamSubset {
+  readonly beams: readonly number[];
+  private readonly beamCount: number;
+  /** for each beam of the scan, its place in `beams`, or −1 */
+  private readonly slot: Int32Array;
+  private readonly cosA: Float64Array;
+  private readonly sinA: Float64Array;
+
+  constructor(beamCount: number, beams: readonly number[]) {
+    this.beamCount = beamCount;
+    this.beams = beams;
+    this.slot = new Int32Array(beamCount).fill(-1);
+    beams.forEach((b, j) => (this.slot[b] = j));
+    const step = (2 * Math.PI) / beamCount;
+    this.cosA = Float64Array.from(beams, (b) => Math.cos(b * step));
+    this.sinA = Float64Array.from(beams, (b) => Math.sin(b * step));
+  }
+
+  /**
+   * Ranges of the set's beams from the lidar at (x, y) facing `heading`, into
+   * `out` (Infinity where nothing is within `maxRange`).
+   */
+  cast(segments: readonly Segment<unknown>[], x: number, y: number, heading: number, maxRange: number, out: Float64Array): void {
+    out.fill(Infinity);
+    const n = this.beamCount, step = (2 * Math.PI) / n;
+    const ch = Math.cos(heading), sh = Math.sin(heading);
+    for (const sg of segments) {
+      // the beams that can hit this segment lie between the directions of its ends
+      const a0 = angleDiff(heading, Math.atan2(sg.ay - y, sg.ax - x));
+      const a1 = angleDiff(heading, Math.atan2(sg.by - y, sg.bx - x));
+      const span = angleDiff(a0, a1);
+      const from = span >= 0 ? a0 : a1;
+      const first = Math.ceil(from / step), last = Math.floor((from + Math.abs(span)) / step);
+      const ex = sg.bx - sg.ax, ey = sg.by - sg.ay;
+      const wx = sg.ax - x, wy = sg.ay - y;
+      for (let k = first; k <= last; k++) {
+        const j = this.slot[((k % n) + n) % n];
+        if (j < 0) continue;
+        const dx = ch * this.cosA[j] - sh * this.sinA[j], dy = sh * this.cosA[j] + ch * this.sinA[j];
+        const den = dx * ey - dy * ex;
+        if (Math.abs(den) < 1e-12) continue;
+        const r = (wx * ey - wy * ex) / den;
+        const u = (wx * dy - wy * dx) / den;
+        if (r > 0 && r <= maxRange && u >= -1e-9 && u <= 1 + 1e-9 && r < out[j]) out[j] = r;
+      }
+    }
+  }
 }

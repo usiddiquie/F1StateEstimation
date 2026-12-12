@@ -1,6 +1,6 @@
 import { STATE, STATE_SIZE, type FilterContext } from "./estimator";
 import { LidarFilter, type BeamMatch, type LidarUpdateOptions, type LidarUpdateReport } from "./lidarUpdate";
-import { cholesky, choleskySolve, symmetrize, type Matrix, type Vector } from "./linalg";
+import { cholesky, choleskySolve, squareRoot, symmetrize, type Matrix, type Vector } from "./linalg";
 import type { LidarMeasurement } from "./measurements";
 import { expectedBeams, predictedRanges } from "./models/lidar";
 import { INPUTS, predictState, SLIDE_ERROR_TIME, slideErrorSigma, type OdometryInput } from "./models/motion";
@@ -205,17 +205,6 @@ function sigmaPoints(mean: Vector, cov: Matrix, spread: SigmaSpread): { points: 
     points.push(mean.map((v, i) => v - w.scale * root[i][j]));
   }
   return { points, weights: w };
-}
-
-/** Cholesky factor, nudging the diagonal up if rounding has made the covariance lose positiveness. */
-function squareRoot(cov: Matrix): Matrix {
-  for (let jitter = 0; ; jitter = jitter === 0 ? 1e-15 : jitter * 100) {
-    try {
-      return cholesky(jitter === 0 ? cov : cov.map((row, i) => row.map((v, j) => (i === j ? v + jitter * (1 + v) : v))));
-    } catch (e) {
-      if (jitter > 1e-6) throw e;
-    }
-  }
 }
 
 /** a − b, with the heading difference taken the short way round. */

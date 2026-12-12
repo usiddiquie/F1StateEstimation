@@ -76,6 +76,21 @@ export function cholesky(a: Matrix): Matrix {
   return l;
 }
 
+/**
+ * Cholesky factor of a covariance, nudging the diagonal up if rounding has
+ * made it lose its positiveness (a covariance with a direction of zero spread
+ * is fine in principle, but has no factor).
+ */
+export function squareRoot(cov: Matrix): Matrix {
+  for (let jitter = 0; ; jitter = jitter === 0 ? 1e-15 : jitter * 100) {
+    try {
+      return cholesky(jitter === 0 ? cov : cov.map((row, i) => row.map((v, j) => (i === j ? v + jitter * (1 + v) : v))));
+    } catch (e) {
+      if (jitter > 1e-6) throw e;
+    }
+  }
+}
+
 /** Solves A x = b for symmetric positive definite A (Cholesky). */
 export function solveSpd(a: Matrix, b: Vector): Vector {
   return choleskySolve(cholesky(a), b);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { loadTrackFromDisk } from "../../sim/loadTrackFromDisk";
-import { DEFAULT_LIDAR_CONFIG } from "../../sim/sensors/lidar";
+import { castRays, DEFAULT_LIDAR_CONFIG } from "../../sim/sensors/lidar";
 import { createWorld } from "../../sim/world";
-import { expectedBeams } from "./lidar";
+import { BeamSubset, expectedBeams } from "./lidar";
 
 const world = createWorld(loadTrackFromDisk("spa").json);
 
@@ -36,6 +36,24 @@ describe("lidar measurement model", () => {
       expect(Math.hypot(b.hitX - lx, b.hitY - ly)).toBeCloseTo(b.range, 4);
       // beams across a straight hit the wall nearly head on
       expect(b.incidence).toBeGreaterThan(0.9);
+    }
+  });
+});
+
+describe("BeamSubset", () => {
+  it("casts the chosen beams exactly as castRays does", () => {
+    const n = 360, beams = Array.from({ length: 36 }, (_, j) => 3 + 10 * j);
+    const subset = new BeamSubset(n, beams);
+    const p = world.track.at(2500);
+    const segments = world.wallFaces.near(p.x, p.y, 80);
+    for (const heading of [p.heading, p.heading + 0.3, -2]) {
+      const all = castRays(segments, p.x, p.y, heading, n, 80);
+      const out = new Float64Array(beams.length);
+      subset.cast(segments, p.x, p.y, heading, 80, out);
+      beams.forEach((b, j) => {
+        if (Number.isFinite(all[b])) expect(out[j]).toBeCloseTo(all[b], 9);
+        else expect(out[j]).toBe(Infinity);
+      });
     }
   });
 });
