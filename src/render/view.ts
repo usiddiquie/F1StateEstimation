@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { buildGradingPass } from "./grading";
 import { Lighting } from "./lighting";
 import { buildSkyDome, SKY } from "./sky";
 
@@ -22,7 +23,8 @@ const SKY_RADIUS = 5000;
  * Left-drag rotates, right-drag pans, scroll zooms.
  *
  * Rendering goes through an effect composer, which draws the scene into a
- * multisampled (antialiased) buffer, then finishes it for the screen. Shadows
+ * multisampled (antialiased) buffer, tone-maps it for the screen, then grades
+ * its colours a little (see grading.ts). Shadows
  * and ambient occlusion of the static scene are baked (see BakedLighting), so
  * none is computed per frame.
  */
@@ -63,6 +65,7 @@ export class View {
     this.composer.setSize(window.innerWidth, window.innerHeight); // a given buffer keeps its own size until told
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.composer.addPass(new OutputPass());
+    this.composer.addPass(buildGradingPass());
 
     window.addEventListener("resize", () => this.resize());
   }
