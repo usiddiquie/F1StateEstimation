@@ -34,6 +34,7 @@ export function addEstimatorControls(gui: GUI, bank: FilterBank, view: Estimates
   folder.add(view, "showMarkers").name("show estimated positions");
   folder.add(view, "showUncertainty").name("show uncertainty");
   folder.add(view, "showSigmaPoints").name("show UKF sigma points");
+  folder.add(view, "showParticles").name("show particles");
   // the filters' errors are millimetres: drawn as they are, nothing would show
   const magnify = { on: view.magnify > 1 };
   folder.add(magnify, "on").name("magnify errors ×100")

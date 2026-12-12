@@ -2,6 +2,7 @@ import { Random } from "../sim/random";
 import type { Simulation } from "../sim/simulation";
 import { DeadReckoning } from "./deadReckoning";
 import { Ekf } from "./ekf";
+import { ParticleFilter } from "./particleFilter";
 import { Ukf } from "./ukf";
 import { STATE, STATE_SIZE, type Estimate, type Estimator, type FilterContext, type InitialGuess } from "./estimator";
 import { diag } from "./linalg";
@@ -25,6 +26,7 @@ export const ESTIMATOR_KINDS: EstimatorKind[] = [
   { id: "deadReckoning", name: "dead reckoning", color: "#7b5ea7", create: (ctx) => new DeadReckoning(ctx) },
   { id: "ekf", name: "EKF", color: "#2a9d8f", lidar: true, create: (ctx) => new Ekf(ctx) },
   { id: "ukf", name: "UKF", color: "#c2549d", lidar: true, create: (ctx) => new Ukf(ctx) },
+  { id: "pf", name: "particle filter", color: "#3d7fd9", lidar: true, create: (ctx) => new ParticleFilter(ctx) },
 ];
 
 /**

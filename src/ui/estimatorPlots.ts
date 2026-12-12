@@ -1,6 +1,7 @@
 import { ESTIMATOR_KINDS, type FilterBank } from "../estimation/filterBank";
 import { isLidarMatching } from "../estimation/lidarUpdate";
 import type { Simulation } from "../sim/simulation";
+import { ParticleFilter } from "../estimation/particleFilter";
 import type { PlotPanel } from "./plotPanel";
 import { StripChart, type SeriesStyle } from "./stripChart";
 
@@ -89,6 +90,10 @@ export function addEstimatorPlots(panel: PlotPanel, bank: FilterBank): void {
  * - beams: how many of the scan's chosen beams it used and how many it
  *   rejected as too surprising, and whether it had to widen its uncertainty
  *   (a spike: it had become overconfident).
+ * - for the particle filter, particles: how many of its particles really
+ *   count after a scan (the effective number, 1/Σw², of the 500), how many
+ *   different ones survive resampling, and in how many stages it took the
+ *   scan in (more when the scan surprised it).
  */
 export function addLidarPlots(panel: PlotPanel, bank: FilterBank, sim: Simulation): void {
   for (const kind of ESTIMATOR_KINDS.filter((k) => k.lidar)) {
@@ -103,7 +108,12 @@ export function addLidarPlots(panel: PlotPanel, bank: FilterBank, sim: Simulatio
       { name: "rejected", color: "#d1495b", width: 1.5 },
       { name: "widened ×10", color: "#2b2f33" },
     ], window);
-    panel.addGroup(`${kind.name} lidar`, [surprise, beams]);
+    const particles = kind.id === "pf" ? new StripChart(`${kind.name} particles`, [
+      { name: "effective", color, width: 1.5 },
+      { name: "unique", color: "#9aa3ab" },
+      { name: "stages ×50", color: "#2b2f33" },
+    ], window) : null;
+    panel.addGroup(`${kind.name} lidar`, particles ? [surprise, beams, particles] : [surprise, beams]);
 
     // the bank subscribed to the sensors first, so the update has run by now
     sim.sensors.subscribe((e) => {
@@ -119,10 +129,16 @@ export function addLidarPlots(panel: PlotPanel, bank: FilterBank, sim: Simulatio
       beams.push(0, r.t, r.used.length);
       beams.push(1, r.t, r.rejected.length);
       beams.push(2, r.t, r.inflations * 10);
+      if (particles && f instanceof ParticleFilter && f.lastResample) {
+        particles.push(0, r.t, f.lastResample.effective);
+        particles.push(1, r.t, f.lastResample.unique);
+        particles.push(2, r.t, (r.stages ?? 0) * 50);
+      }
     });
     bank.onReset(() => {
       surprise.clear();
       beams.clear();
+      particles?.clear();
     });
   }
 }

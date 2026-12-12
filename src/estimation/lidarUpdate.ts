@@ -71,6 +71,22 @@ export interface LidarUpdateReport {
   skipped: number;
   /** how many times the uncertainty had to be widened before the scan fitted */
   inflations: number;
+  /** for a particle filter: in how many stages it took the scan in (see ParticleFilter) */
+  stages?: number;
+  /** for a particle filter: the share of the scan's likelihood it had no stages left for */
+  unused?: number;
+}
+
+/**
+ * The beams to use from scan number `scan`: every step-th of the `n`, about
+ * `perScan` of them, starting one further on each scan so that, over a few
+ * scans, every direction gets used.
+ */
+export function chooseBeams(n: number, perScan: number, scan: number): number[] {
+  const step = Math.max(1, Math.round(n / perScan));
+  const chosen: number[] = [];
+  for (let i = scan % step; i < n; i += step) chosen.push(i);
+  return chosen;
 }
 
 /** A filter that reports its lidar updates (for the plots and the beam view). */
@@ -111,13 +127,7 @@ export abstract class LidarFilter extends DeadReckoning implements LidarMatching
 
   override onLidar(m: LidarMeasurement): void {
     const o = this.options;
-    const n = m.ranges.length;
-    // every step-th beam, starting one further on each scan so that, over a
-    // few scans, every direction gets used
-    const step = Math.max(1, Math.round(n / o.beamsPerScan));
-    const offset = this.scans++ % step;
-    const chosen: number[] = [];
-    for (let i = offset; i < n; i += step) chosen.push(i);
+    const chosen = chooseBeams(m.ranges.length, o.beamsPerScan, this.scans++);
 
     const prior = this.mean.slice();
     const priorCov = this.cov;

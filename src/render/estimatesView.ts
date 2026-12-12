@@ -13,6 +13,8 @@ const LIFT = 0.15;
 const MARKER_RADIUS = 0.6;
 /** radius of the dots at a UKF's sigma points [m] */
 const SIGMA_RADIUS = 0.3;
+/** radius of the dots at a particle filter's particles [m] */
+const PARTICLE_RADIUS = 0.16;
 
 /**
  * Where each running filter thinks the car is, on the ground in the filter's
@@ -21,7 +23,12 @@ const SIGMA_RADIUS = 0.3;
  * - its uncertainty: a filled ellipse with a solid edge at 3σ (inside which it
  *   is 99% sure the car is);
  * - for a UKF, its sigma points: the 13 states it pushes through the models
- *   instead of taking derivatives, as small dots where each puts the car.
+ *   instead of taking derivatives, as small dots where each puts the car;
+ * - for a particle filter, its particles: the cloud of guesses that is its
+ *   whole estimate, as tiny dots. Particles have no lasting identity (each
+ *   scan copies some and drops others), so they can't be averaged one by one
+ *   like the sigma points: the cloud's spread about its mean is drawn as it
+ *   is, around the averaged dot.
  *
  * Both are drawn from the filter's error relative to the true car, in the
  * car's own frame (along, across, and the position covariance turned the same
@@ -45,7 +52,7 @@ export class EstimatesView {
   private readonly world: World;
   private readonly frame: SceneFrame;
   private readonly bank: FilterBank;
-  private flags = { markers: true, uncertainty: true, sigmaPoints: true };
+  private flags = { markers: true, uncertainty: true, sigmaPoints: true, particles: true };
   /** how many times the errors and uncertainty are drawn larger than they are */
   magnify = 100;
   /** time constant of the display averaging [s]; 0 for none */
@@ -67,6 +74,8 @@ export class EstimatesView {
   set showUncertainty(v: boolean) { this.flags.uncertainty = v; }
   get showSigmaPoints(): boolean { return this.flags.sigmaPoints; }
   set showSigmaPoints(v: boolean) { this.flags.sigmaPoints = v; }
+  get showParticles(): boolean { return this.flags.particles; }
+  set showParticles(v: boolean) { this.flags.particles = v; }
 
   /**
    * Move everything to the filters' current estimates. Call once a frame.
@@ -87,12 +96,17 @@ export class EstimatesView {
       view.uncertainty.visible = this.flags.uncertainty;
       const est = entry.estimator.estimate();
       const e = view.smoother.step(carFrameError(est.mean, est.covariance, then), now.t, this.smoothing);
-      view.place(now, e, this.magnify);
-      const f = entry.estimator as Partial<HasSigmaPoints>;
+      const at = view.place(now, e, this.magnify);
+      const f = entry.estimator as Partial<HasSigmaPoints & HasParticles>;
       if (this.flags.sigmaPoints && typeof f.sigmaPoints === "function") {
         view.placeSigmaPoints(f.sigmaPoints(), now, then, this.magnify, this.smoothing);
       } else {
         view.hideSigmaPoints();
+      }
+      if (this.flags.particles && typeof f.particle === "function" && f.count !== undefined) {
+        view.placeParticles(f as HasParticles, est.mean, at, now, then, this.magnify);
+      } else {
+        view.hideParticles();
       }
     }
     for (const [id, entry] of this.bank.entries) if (!this.views.has(id)) this.viewFor(id, entry);
@@ -112,6 +126,12 @@ export class EstimatesView {
 /** A filter that works with sigma points (the UKF). */
 interface HasSigmaPoints {
   sigmaPoints(): number[][];
+}
+
+/** A filter that works with particles (the particle filter). */
+interface HasParticles {
+  readonly count: number;
+  particle(i: number): ArrayLike<number>;
 }
 
 /** A filter's error and position covariance, in the true car's frame. */
@@ -181,7 +201,11 @@ function discMaterial(o: { color: string; edgeColor: string; fillCentre: number;
       varying vec2 vUnit;
       void main() {
         vUnit = position.xy;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 p = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p;
+        #endif
+        gl_Position = projectionMatrix * modelViewMatrix * p;
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 color;
@@ -212,6 +236,8 @@ function discMaterial(o: { color: string; edgeColor: string; fillCentre: number;
 
 /** Order of drawing: the ground and everything else (0), the ellipse, the dot, then the car. */
 export const ELLIPSE_ORDER = 1;
+/** a particle filter's particles: over its ellipse, under its dot */
+const PARTICLE_ORDER = 1.5;
 export const MARKER_ORDER = 2;
 export const CAR_ORDER = 3;
 
@@ -228,6 +254,8 @@ class FilterView {
   /** their averaged errors in the car's frame (along, across per point), and when */
   private sigmaErrors: Float64Array | null = null;
   private sigmaT = 0;
+  /** dots at the particles, one instanced mesh, made when first needed */
+  private particleDots: THREE.InstancedMesh | null = null;
   private readonly color: string;
   private readonly world: World;
   private readonly frame: SceneFrame;
@@ -251,8 +279,11 @@ class FilterView {
     this.root.add(this.uncertainty, this.marker);
   }
 
-  /** Draw the dot and ellipse: the car's position now, plus k × the error `e`. */
-  place(now: Pose, e: CarFrameError, k: number): void {
+  /**
+   * Draw the dot and ellipse: the car's position now, plus k × the error `e`.
+   * Returns where the dot went.
+   */
+  place(now: Pose, e: CarFrameError, k: number): { x: number; y: number } {
     const c = Math.cos(now.heading), s = Math.sin(now.heading);
     const x = now.x + k * (c * e.along - s * e.across);
     const y = now.y + k * (s * e.along + c * e.across);
@@ -270,6 +301,7 @@ class FilterView {
     // tiny but not zero, so the matrix can still be inverted
     this.stretch(this.uncertainty, x, y, lift, angle,
       Math.max(1e-4, 3 * k * Math.sqrt(l1)), Math.max(1e-4, 3 * k * Math.sqrt(l2)));
+    return { x, y };
   }
 
   /** The car was moved: forget the averages. */
@@ -326,14 +358,64 @@ class FilterView {
     for (const dot of this.sigmaDots) dot.visible = false;
   }
 
+  /**
+   * Draw the particles around the dot at `at`: each particle's offset from
+   * the cloud's `mean`, turned into the car's frame at the filter's time
+   * (`then`) and back out with the car now, k times larger. Unaveraged.
+   */
+  placeParticles(f: HasParticles, mean: readonly number[], at: { x: number; y: number }, now: Pose, then: Pose, k: number): void {
+    const n = f.count;
+    if (!this.particleDots || this.particleDots.count < n) {
+      if (this.particleDots) {
+        this.root.remove(this.particleDots);
+        this.particleDots.dispose();
+      }
+      const dots = new THREE.InstancedMesh(
+        this.marker.geometry,
+        discMaterial({ color: this.color, edgeColor: "#ffffff", fillCentre: 0.9, fillEdge: 0.9, edgePx: 1 }),
+        n,
+      );
+      dots.renderOrder = PARTICLE_ORDER;
+      dots.frustumCulled = false;
+      dots.matrixAutoUpdate = false;
+      this.root.add(dots);
+      this.particleDots = dots;
+    }
+    const dots = this.particleDots;
+    dots.visible = true;
+    dots.count = n;
+    // turn by the heading change from then to now: into then's car frame, out of now's
+    const turn = now.heading - then.heading;
+    const c = Math.cos(turn), s = Math.sin(turn);
+    const lift = this.world.ground.height(at.x, at.y) + LIFT;
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) {
+      const p = f.particle(i);
+      const dx = p[STATE.x] - mean[STATE.x], dy = p[STATE.y] - mean[STATE.y];
+      const x = at.x + k * (c * dx - s * dy);
+      const y = at.y + k * (s * dx + c * dy);
+      dots.setMatrixAt(i, this.discMatrix(m, x, y, lift, 0, PARTICLE_RADIUS, PARTICLE_RADIUS));
+    }
+    dots.instanceMatrix.needsUpdate = true;
+  }
+
+  hideParticles(): void {
+    if (this.particleDots) this.particleDots.visible = false;
+  }
+
   /** Put the unit disc `m` at (x, y), its x axis along `angle` stretched to r1, its y axis to r2. */
   private stretch(m: THREE.Mesh, x: number, y: number, z: number, angle: number, r1: number, r2: number): void {
+    this.discMatrix(m.matrix, x, y, z, angle, r1, r2);
+    m.matrixWorldNeedsUpdate = true;
+  }
+
+  /** Set `m` to the matrix that puts the unit disc at (x, y, z), as `stretch` does; returns it. */
+  private discMatrix(m: THREE.Matrix4, x: number, y: number, z: number, angle: number, r1: number, r2: number): THREE.Matrix4 {
     const ca = Math.cos(angle), sa = Math.sin(angle);
     const centre = this.frame.toVector(x, y, z);
     const axis1 = this.frame.toVector(x + r1 * ca, y + r1 * sa, z).sub(centre);
     const axis2 = this.frame.toVector(x - r2 * sa, y + r2 * ca, z).sub(centre);
     const normal = new THREE.Vector3().crossVectors(axis1, axis2).normalize();
-    m.matrix.makeBasis(axis1, axis2, normal).setPosition(centre);
-    m.matrixWorldNeedsUpdate = true;
+    return m.makeBasis(axis1, axis2, normal).setPosition(centre);
   }
 }
