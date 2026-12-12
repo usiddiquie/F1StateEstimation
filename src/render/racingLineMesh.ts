@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { World } from "../sim/world";
 import { leftNormal, roadHeightAt } from "../sim/track";
 import type { SceneFrame } from "./frame";
+import { receiveGroundLights } from "./groundLights";
 
 const WIDTH = 0.3; // [m]
 const LIFT = 0.03; // above the road surface, so it is drawn on top [m]
@@ -38,13 +39,13 @@ export function buildRacingLineMesh(world: World, frame: SceneFrame): THREE.Mesh
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(
     geometry,
-    new THREE.MeshStandardMaterial({
+    receiveGroundLights(new THREE.MeshStandardMaterial({
       color: 0x7f97b0,
       roughness: 0.8,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
-    }),
+    })),
   );
   mesh.receiveShadow = true;
   return mesh;

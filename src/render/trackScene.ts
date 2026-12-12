@@ -3,6 +3,7 @@ import type { World } from "../sim/world";
 import { buildBarrierGeometry } from "./barrierMesh";
 import type { BakedLighting } from "./bakedLighting";
 import type { SceneFrame } from "./frame";
+import { receiveGroundLights } from "./groundLights";
 import { buildKerbGeometry, buildLineGeometry, kerbMaterial, lineMaterial } from "./markingsMesh";
 import { buildPlatformGeometry } from "./platformMesh";
 import { buildRoadGeometry } from "./roadMesh";
@@ -22,6 +23,8 @@ const COLORS = {
 /**
  * All static meshes of the track scene: road, run-off, barriers and the platform.
  *
+ * The ground (not the barriers) receives the ground lights (see groundLights.ts).
+ *
  * Their shadows and ambient occlusion are baked (see BakedLighting), so none of
  * them casts a live shadow. They still receive the car's.
  */
@@ -30,7 +33,7 @@ export function buildTrackScene(world: World, frame: SceneFrame, baked: BakedLig
 
   const road = new THREE.Mesh(
     buildRoadGeometry(world.track, frame),
-    new THREE.MeshStandardMaterial({
+    receiveGroundLights(new THREE.MeshStandardMaterial({
       color: COLORS.road,
       roughness: 0.85,
       // drawn as if slightly nearer the camera, an extra guard against the ground
@@ -38,7 +41,7 @@ export function buildTrackScene(world: World, frame: SceneFrame, baked: BakedLig
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
-    }),
+    })),
   );
   road.receiveShadow = true;
   baked?.apply(road.material, "ribbon");
@@ -47,13 +50,13 @@ export function buildTrackScene(world: World, frame: SceneFrame, baked: BakedLig
   // the run-off between road and barriers, in the ground's colour
   const runoff = new THREE.Mesh(
     buildRunoffGeometry(world.track, world.ground.runoff, frame),
-    new THREE.MeshStandardMaterial({
+    receiveGroundLights(new THREE.MeshStandardMaterial({
       color: COLORS.ground,
       roughness: 1,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
-    }),
+    })),
   );
   runoff.receiveShadow = true;
   baked?.apply(runoff.material, "ribbon");
@@ -61,8 +64,8 @@ export function buildTrackScene(world: World, frame: SceneFrame, baked: BakedLig
 
   // painted lines on the road and kerbs on the run-off, lit like what they lie on
   for (const mesh of [
-    new THREE.Mesh(buildLineGeometry(world.track, frame), lineMaterial()),
-    new THREE.Mesh(buildKerbGeometry(world.track, world.ground.runoff, frame), kerbMaterial()),
+    new THREE.Mesh(buildLineGeometry(world.track, frame), receiveGroundLights(lineMaterial())),
+    new THREE.Mesh(buildKerbGeometry(world.track, world.ground.runoff, frame), receiveGroundLights(kerbMaterial())),
   ]) {
     mesh.receiveShadow = true;
     baked?.apply(mesh.material, "ribbon");
@@ -78,7 +81,7 @@ export function buildTrackScene(world: World, frame: SceneFrame, baked: BakedLig
   group.add(barriers);
 
   const platform = buildPlatformGeometry(world, frame);
-  const top = new THREE.Mesh(platform.top, new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 1 }));
+  const top = new THREE.Mesh(platform.top, receiveGroundLights(new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 1 })));
   top.receiveShadow = true;
   baked?.apply(top.material, "terrain");
   group.add(top);

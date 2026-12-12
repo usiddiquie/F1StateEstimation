@@ -144,8 +144,8 @@ a filter that is honest about its uncertainty.
 
 In the browser, the Estimation folder chooses which filters run (the EKF and
 UKF by default; the particle filter costs more) and what is drawn for each, in its colour on the ground: a dot at
-its estimated position, and a filled ellipse out to 3σ of its uncertainty
-(where it is 99% sure the car is). The EKF's errors are millimetres, smaller
+its estimated position, and an ellipse of light shone onto the ground out to
+3σ of its uncertainty (where it is 99% sure the car is). The EKF's errors are millimetres, smaller
 than a tyre, so "magnify errors ×100" (on by default) draws the dot 100 times
 further from the true car than it is and the ellipse 100 times larger: if the
 true car sits inside the ellipse, the filter is honest at any zoom. Magnified, the
@@ -204,6 +204,7 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/render/carMesh.ts`, `racingLineMesh.ts` | The car (steering, rolling wheels) and the racing line on the road |
 | `src/render/cameraRig.ts` | Chase, orbit and free camera |
 | `src/render/estimatesView.ts` | Each filter's estimate: a dot, its 3σ ellipse, sigma points or particles |
+| `src/render/groundLights.ts` | Light shone onto the ground: the filters' ellipses and dots, and a light map for their sigma points and particles |
 | `src/render/beamMatchView.ts` | The beams a filter used from the last scan, coloured by surprise |
 | `src/ui/` | Control panel (lil-gui), HUD, live plots (sensors, estimation), the 2D lidar scan plot |
 | `src/main.ts` | Loads the track, runs the simulation in real time and draws it |

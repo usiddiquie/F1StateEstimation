@@ -1,34 +1,49 @@
 import * as THREE from "three";
 import { STATE } from "../estimation/estimator";
 import type { BankEntry, FilterBank } from "../estimation/filterBank";
-import type { World } from "../sim/world";
 import type { SceneFrame } from "./frame";
+import { GroundLight, groundLightMap, lightSpotMaterial } from "./groundLights";
 
 type Pose = { x: number; y: number; heading: number };
 
 const SEGMENTS = 64;
-/** drawn this far above the ground, so nothing sinks into it [m] */
-const LIFT = 0.15;
 /** radius of the dot at the estimated position [m] */
 const MARKER_RADIUS = 0.6;
 /** radius of the dots at a UKF's sigma points [m] */
 const SIGMA_RADIUS = 0.3;
 /** radius of the dots at a particle filter's particles [m] */
 const PARTICLE_RADIUS = 0.16;
+/** how bright the light is, about like a lamp's intensity */
+const LIGHT_STRENGTH = 3;
+/** and how much it leans from the filter's colour towards white, as coloured light looks */
+const LIGHT_WHITENESS = 0.2;
+/**
+ * Light of the sigma points' and particles' spots, as fill and white rim (×
+ * the strength), and the rim's share of the radius. A particle's is faint:
+ * where they crowd, their light adds up, so the cloud is brightest where the
+ * filter thinks the car most likely is.
+ */
+const SIGMA_LOOK = { fill: 1.5, rim: 1.4, rimFraction: 0.2 };
+const PARTICLE_LOOK = { fill: 0.6, rim: 0, rimFraction: 0 };
 
 /**
- * Where each running filter thinks the car is, on the ground in the filter's
- * colour:
+ * Where each running filter thinks the car is, as light on the ground in the
+ * filter's colour (see groundLights.ts): it follows every bump, takes on
+ * what it falls on, and goes under the barriers and the car.
  * - a dot with a white rim at its estimated position;
  * - its uncertainty: a filled ellipse with a solid edge at 3σ (inside which it
  *   is 99% sure the car is);
  * - for a UKF, its sigma points: the 13 states it pushes through the models
- *   instead of taking derivatives, as small dots where each puts the car;
+ *   instead of taking derivatives, as small spots where each puts the car;
  * - for a particle filter, its particles: the cloud of guesses that is its
- *   whole estimate, as tiny dots. Particles have no lasting identity (each
+ *   whole estimate, as tiny spots. Particles have no lasting identity (each
  *   scan copies some and drops others), so they can't be averaged one by one
  *   like the sigma points: the cloud's spread about its mean is drawn as it
  *   is, around the averaged dot.
+ *
+ * The dot and ellipse are exact at every pixel (GroundLight); the spots,
+ * hundreds of them, are drawn from above into the light map (GroundLightMap),
+ * which `group` belongs to.
  *
  * Both are drawn from the filter's error relative to the true car, in the
  * car's own frame (along, across, and the position covariance turned the same
@@ -47,9 +62,9 @@ const PARTICLE_RADIUS = 0.16;
  *   the shape lag, never the position.
  */
 export class EstimatesView {
+  /** the spots, in the light map's scene */
   readonly group = new THREE.Group();
   private readonly views = new Map<string, FilterView>();
-  private readonly world: World;
   private readonly frame: SceneFrame;
   private readonly bank: FilterBank;
   private flags = { markers: true, uncertainty: true, sigmaPoints: true, particles: true };
@@ -58,10 +73,10 @@ export class EstimatesView {
   /** time constant of the display averaging [s]; 0 for none */
   smoothing = 0.5;
 
-  constructor(world: World, frame: SceneFrame, bank: FilterBank) {
-    this.world = world;
+  constructor(frame: SceneFrame, bank: FilterBank) {
     this.frame = frame;
     this.bank = bank;
+    groundLightMap.scene.add(this.group);
     bank.onReset(() => {
       for (const v of this.views.values()) v.restart();
     });
@@ -87,38 +102,60 @@ export class EstimatesView {
   update(): void {
     const now = this.bank.truth();
     const then = this.bank.poseAtLastStep;
+    const spots = new Bounds();
     for (const [id, view] of this.views) {
       const entry = this.bank.entries.get(id);
       view.root.visible = entry !== undefined;
+      view.setVisible(entry !== undefined && this.flags.uncertainty, entry !== undefined && this.flags.markers);
       if (!entry) continue;
-      view.marker.visible = this.flags.markers;
-      view.uncertainty.visible = this.flags.uncertainty;
       const est = entry.estimator.estimate();
       const e = view.smoother.step(carFrameError(est.mean, est.covariance, then), now.t, this.smoothing);
       const at = view.place(now, e, this.magnify);
       const f = entry.estimator as Partial<HasSigmaPoints & HasParticles>;
       if (this.flags.sigmaPoints && typeof f.sigmaPoints === "function") {
-        view.placeSigmaPoints(f.sigmaPoints(), now, then, this.magnify, this.smoothing);
+        view.placeSigmaPoints(f.sigmaPoints(), now, then, this.magnify, this.smoothing, spots);
       } else {
         view.hideSigmaPoints();
       }
       if (this.flags.particles && typeof f.particle === "function" && f.count !== undefined) {
-        view.placeParticles(f as HasParticles, est.mean, at, now, then, this.magnify);
+        view.placeParticles(f as HasParticles, est.mean, at, now, then, this.magnify, spots);
       } else {
         view.hideParticles();
       }
     }
     for (const [id, entry] of this.bank.entries) if (!this.views.has(id)) this.viewFor(id, entry);
+    groundLightMap.frame(spots.x0, spots.y0, spots.x1, spots.y1);
+  }
+
+  /** Draw the spots into the light map. Call once a frame, after `update`. */
+  render(renderer: THREE.WebGLRenderer): void {
+    groundLightMap.render(renderer);
   }
 
   private viewFor(id: string, entry: BankEntry): FilterView {
     let v = this.views.get(id);
     if (!v) {
-      v = new FilterView(entry.kind.color, this.world, this.frame);
+      v = new FilterView(entry.kind.color, this.frame);
       this.views.set(id, v);
       this.group.add(v.root);
     }
     return v;
+  }
+}
+
+/** The area some spots cover, in simulation coordinates; empty until one is added. */
+class Bounds {
+  x0 = Infinity;
+  y0 = Infinity;
+  x1 = -Infinity;
+  y1 = -Infinity;
+
+  /** Take in a spot at (x, y), `r` across. */
+  add(x: number, y: number, r: number): void {
+    this.x0 = Math.min(this.x0, x - r);
+    this.y0 = Math.min(this.y0, y - r);
+    this.x1 = Math.max(this.x1, x + r);
+    this.y1 = Math.max(this.y1, y + r);
   }
 }
 
@@ -181,101 +218,38 @@ class ErrorSmoother {
   }
 }
 
-/**
- * A disc of radius 1, to be stretched onto a circle or ellipse: filled with
- * `color`, from `fillCentre` opacity in the middle to `fillEdge` at the rim,
- * with a solid rim `edgePx` pixels wide (the same on screen however the disc
- * is stretched or far away).
- */
-function discMaterial(o: { color: string; edgeColor: string; fillCentre: number; fillEdge: number; edgePx: number }): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      color: { value: new THREE.Color(o.color) },
-      edgeColor: { value: new THREE.Color(o.edgeColor) },
-      fillCentre: { value: o.fillCentre },
-      fillEdge: { value: o.fillEdge },
-      edgePx: { value: o.edgePx },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUnit;
-      void main() {
-        vUnit = position.xy;
-        vec4 p = vec4(position, 1.0);
-        #ifdef USE_INSTANCING
-          p = instanceMatrix * p;
-        #endif
-        gl_Position = projectionMatrix * modelViewMatrix * p;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 color;
-      uniform vec3 edgeColor;
-      uniform float fillCentre;
-      uniform float fillEdge;
-      uniform float edgePx;
-      varying vec2 vUnit;
-      void main() {
-        float r = length(vUnit);
-        float px = fwidth(r);                 // one pixel, in units of the radius
-        float rim = smoothstep(1.0 - (edgePx + 1.0) * px, 1.0 - edgePx * px, r);
-        float outside = smoothstep(1.0 - px, 1.0, r);
-        float fill = mix(fillCentre, fillEdge, r * r);
-        gl_FragColor = vec4(mix(color, edgeColor, rim), mix(fill, 1.0, rim) * (1.0 - outside));
-      }`,
-    // blended, but in the opaque pass so renderOrder can place it among the
-    // ground and the car (see ELLIPSE_ORDER)
-    transparent: false,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.SrcAlphaFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    depthTest: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-}
-
-/** Order of drawing: the ground and everything else (0), the ellipse, the dot, then the car. */
-export const ELLIPSE_ORDER = 1;
-/** a particle filter's particles: over its ellipse, under its dot */
-const PARTICLE_ORDER = 1.5;
-export const MARKER_ORDER = 2;
-export const CAR_ORDER = 3;
-
 class FilterView {
+  /** the spots, in the light map */
   readonly root = new THREE.Group();
-  /** a dot at the estimated position */
-  readonly marker: THREE.Mesh;
-  /** the 3σ ellipse */
-  readonly uncertainty: THREE.Mesh;
+  /** the 3σ ellipse and the dot at the estimated position */
+  private readonly light: GroundLight;
+  private showDot = true;
+  /** the unit disc every spot is stretched from */
+  private readonly disc = new THREE.CircleGeometry(1, SEGMENTS);
   /** the average the dot and ellipse are drawn from */
   readonly smoother = new ErrorSmoother();
-  /** dots at the sigma points, made when first needed */
-  private readonly sigmaDots: THREE.Mesh[] = [];
+  /** spots at the sigma points, one instanced mesh, made when first needed */
+  private sigmaDots: THREE.InstancedMesh | null = null;
   /** their averaged errors in the car's frame (along, across per point), and when */
   private sigmaErrors: Float64Array | null = null;
   private sigmaT = 0;
-  /** dots at the particles, one instanced mesh, made when first needed */
+  /** spots at the particles, one instanced mesh, made when first needed */
   private particleDots: THREE.InstancedMesh | null = null;
-  private readonly color: string;
-  private readonly world: World;
+  /** the light's colour, linear */
+  private readonly color: THREE.Color;
   private readonly frame: SceneFrame;
 
-  constructor(color: string, world: World, frame: SceneFrame) {
-    this.color = color;
-    this.world = world;
+  constructor(color: string, frame: SceneFrame) {
+    this.color = new THREE.Color(color).lerp(new THREE.Color("#ffffff"), LIGHT_WHITENESS);
     this.frame = frame;
-    // both are overlays, drawn over the scene so an estimate that has wandered
-    // off across the hills doesn't vanish into them; both are a unit disc,
-    // stretched and turned into place by their matrix
-    const disc = new THREE.CircleGeometry(1, SEGMENTS);
-    this.uncertainty = new THREE.Mesh(disc, discMaterial({ color, edgeColor: color, fillCentre: 0.65, fillEdge: 0.45, edgePx: 3 }));
-    this.uncertainty.renderOrder = ELLIPSE_ORDER;
-    this.marker = new THREE.Mesh(disc, discMaterial({ color, edgeColor: "#ffffff", fillCentre: 1, fillEdge: 1, edgePx: 2.5 }));
-    this.marker.renderOrder = MARKER_ORDER;
-    for (const m of [this.uncertainty, this.marker]) {
-      m.frustumCulled = false;
-      m.matrixAutoUpdate = false;
-    }
-    this.root.add(this.uncertainty, this.marker);
+    this.light = new GroundLight(this.color, LIGHT_STRENGTH);
+  }
+
+  /** Show or hide the ellipse and the dot. */
+  setVisible(ellipse: boolean, dot: boolean): void {
+    this.light.visible = ellipse;
+    this.showDot = dot;
+    if (!dot) this.light.placeDot(0, 0, 0);
   }
 
   /**
@@ -286,10 +260,7 @@ class FilterView {
     const c = Math.cos(now.heading), s = Math.sin(now.heading);
     const x = now.x + k * (c * e.along - s * e.across);
     const y = now.y + k * (s * e.along + c * e.across);
-    // flat at the estimate's ground height (an ellipse big enough for the
-    // hills to matter is a filter that has lost the car anyway)
-    const lift = this.world.ground.height(x, y) + LIFT;
-    this.stretch(this.marker, x, y, lift, 0, MARKER_RADIUS, MARKER_RADIUS);
+    if (this.showDot) this.light.placeDot(x, y, MARKER_RADIUS);
 
     // the 3σ ellipse from the eigenvectors of the 2×2 covariance, in the car's
     // frame, then turned with the car
@@ -298,8 +269,8 @@ class FilterView {
     const l1 = Math.max(0, mid + r), l2 = Math.max(0, mid - r);
     const angle = now.heading + 0.5 * Math.atan2(2 * b, a - d);
     // tiny but not zero, so the matrix can still be inverted
-    this.stretch(this.uncertainty, x, y, lift, angle,
-      Math.max(1e-4, 3 * k * Math.sqrt(l1)), Math.max(1e-4, 3 * k * Math.sqrt(l2)));
+    const r1 = Math.max(1e-4, 3 * k * Math.sqrt(l1)), r2 = Math.max(1e-4, 3 * k * Math.sqrt(l2));
+    this.light.place(x, y, angle, r1, r2);
     return { x, y };
   }
 
@@ -313,7 +284,7 @@ class FilterView {
    * Draw the sigma points: like the dot, the car's position now plus k × each
    * point's error from the truth at the filter's time, averaged per point.
    */
-  placeSigmaPoints(points: number[][], now: Pose & { t: number }, then: Pose, k: number, timeConstant: number): void {
+  placeSigmaPoints(points: number[][], now: Pose & { t: number }, then: Pose, k: number, timeConstant: number, spots: Bounds): void {
     const n = points.length;
     const cosT = Math.cos(then.heading), sinT = Math.sin(then.heading);
     const raw = new Float64Array(2 * n);
@@ -331,30 +302,21 @@ class FilterView {
       for (let i = 0; i < raw.length; i++) this.sigmaErrors[i] += w * (raw[i] - this.sigmaErrors[i]);
     }
 
-    while (this.sigmaDots.length < n) {
-      const dot = new THREE.Mesh(
-        this.marker.geometry,
-        discMaterial({ color: this.color, edgeColor: "#ffffff", fillCentre: 1, fillEdge: 1, edgePx: 1.5 }),
-      );
-      dot.renderOrder = MARKER_ORDER;
-      dot.frustumCulled = false;
-      dot.matrixAutoUpdate = false;
-      this.sigmaDots.push(dot);
-      this.root.add(dot);
-    }
+    const dots = (this.sigmaDots = this.spots(this.sigmaDots, n, SIGMA_LOOK));
     const c = Math.cos(now.heading), s = Math.sin(now.heading);
-    this.sigmaDots.forEach((dot, i) => {
-      dot.visible = i < n;
-      if (i >= n) return;
-      const along = this.sigmaErrors![2 * i], across = this.sigmaErrors![2 * i + 1];
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) {
+      const along = this.sigmaErrors[2 * i], across = this.sigmaErrors[2 * i + 1];
       const x = now.x + k * (c * along - s * across);
       const y = now.y + k * (s * along + c * across);
-      this.stretch(dot, x, y, this.world.ground.height(x, y) + LIFT, 0, SIGMA_RADIUS, SIGMA_RADIUS);
-    });
+      dots.setMatrixAt(i, this.spotMatrix(m, x, y, SIGMA_RADIUS));
+      spots.add(x, y, SIGMA_RADIUS);
+    }
+    dots.instanceMatrix.needsUpdate = true;
   }
 
   hideSigmaPoints(): void {
-    for (const dot of this.sigmaDots) dot.visible = false;
+    if (this.sigmaDots) this.sigmaDots.visible = false;
   }
 
   /**
@@ -362,38 +324,20 @@ class FilterView {
    * the cloud's `mean`, turned into the car's frame at the filter's time
    * (`then`) and back out with the car now, k times larger. Unaveraged.
    */
-  placeParticles(f: HasParticles, mean: readonly number[], at: { x: number; y: number }, now: Pose, then: Pose, k: number): void {
+  placeParticles(f: HasParticles, mean: readonly number[], at: { x: number; y: number }, now: Pose, then: Pose, k: number, spots: Bounds): void {
     const n = f.count;
-    if (!this.particleDots || this.particleDots.count < n) {
-      if (this.particleDots) {
-        this.root.remove(this.particleDots);
-        this.particleDots.dispose();
-      }
-      const dots = new THREE.InstancedMesh(
-        this.marker.geometry,
-        discMaterial({ color: this.color, edgeColor: "#ffffff", fillCentre: 0.9, fillEdge: 0.9, edgePx: 1 }),
-        n,
-      );
-      dots.renderOrder = PARTICLE_ORDER;
-      dots.frustumCulled = false;
-      dots.matrixAutoUpdate = false;
-      this.root.add(dots);
-      this.particleDots = dots;
-    }
-    const dots = this.particleDots;
-    dots.visible = true;
-    dots.count = n;
+    const dots = (this.particleDots = this.spots(this.particleDots, n, PARTICLE_LOOK));
     // turn by the heading change from then to now: into then's car frame, out of now's
     const turn = now.heading - then.heading;
     const c = Math.cos(turn), s = Math.sin(turn);
-    const lift = this.world.ground.height(at.x, at.y) + LIFT;
     const m = new THREE.Matrix4();
     for (let i = 0; i < n; i++) {
       const p = f.particle(i);
       const dx = p[STATE.x] - mean[STATE.x], dy = p[STATE.y] - mean[STATE.y];
       const x = at.x + k * (c * dx - s * dy);
       const y = at.y + k * (s * dx + c * dy);
-      dots.setMatrixAt(i, this.discMatrix(m, x, y, lift, 0, PARTICLE_RADIUS, PARTICLE_RADIUS));
+      dots.setMatrixAt(i, this.spotMatrix(m, x, y, PARTICLE_RADIUS));
+      spots.add(x, y, PARTICLE_RADIUS);
     }
     dots.instanceMatrix.needsUpdate = true;
   }
@@ -402,19 +346,31 @@ class FilterView {
     if (this.particleDots) this.particleDots.visible = false;
   }
 
-  /** Put the unit disc `m` at (x, y), its x axis along `angle` stretched to r1, its y axis to r2. */
-  private stretch(m: THREE.Mesh, x: number, y: number, z: number, angle: number, r1: number, r2: number): void {
-    this.discMatrix(m.matrix, x, y, z, angle, r1, r2);
-    m.matrixWorldNeedsUpdate = true;
+  /**
+   * `dots`, shown with room for `n` spots of light of `look`: a new instanced
+   * mesh if there isn't one or it is too small.
+   */
+  private spots(dots: THREE.InstancedMesh | null, n: number, look: typeof SIGMA_LOOK): THREE.InstancedMesh {
+    if (!dots || dots.instanceMatrix.count < n) {
+      if (dots) {
+        this.root.remove(dots);
+        dots.dispose();
+      }
+      const fill = this.color.clone().multiplyScalar(LIGHT_STRENGTH * look.fill);
+      const rim = new THREE.Color(1, 1, 1).multiplyScalar(LIGHT_STRENGTH * look.rim);
+      dots = new THREE.InstancedMesh(this.disc, lightSpotMaterial({ fill, rim, rimFraction: look.rimFraction }), n);
+      dots.frustumCulled = false; // its instances move every frame
+      this.root.add(dots);
+    }
+    dots.visible = true;
+    dots.count = n;
+    return dots;
   }
 
-  /** Set `m` to the matrix that puts the unit disc at (x, y, z), as `stretch` does; returns it. */
-  private discMatrix(m: THREE.Matrix4, x: number, y: number, z: number, angle: number, r1: number, r2: number): THREE.Matrix4 {
-    const ca = Math.cos(angle), sa = Math.sin(angle);
-    const centre = this.frame.toVector(x, y, z);
-    const axis1 = this.frame.toVector(x + r1 * ca, y + r1 * sa, z).sub(centre);
-    const axis2 = this.frame.toVector(x - r2 * sa, y + r2 * ca, z).sub(centre);
-    const normal = new THREE.Vector3().crossVectors(axis1, axis2).normalize();
-    return m.makeBasis(axis1, axis2, normal).setPosition(centre);
+  /** Set `m` to the matrix that lays the unit disc flat at simulation (x, y), radius `r`; returns it. */
+  private spotMatrix(m: THREE.Matrix4, x: number, y: number, r: number): THREE.Matrix4 {
+    // the light map is seen from straight above, so the height doesn't matter
+    const centre = this.frame.toVector(x, y, this.frame.zRef);
+    return m.makeBasis(new THREE.Vector3(r, 0, 0), new THREE.Vector3(0, 0, -r), new THREE.Vector3(0, 1, 0)).setPosition(centre);
   }
 }

@@ -3,7 +3,6 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { CarState } from "../sim/vehicle/car";
 import type { VehicleParams } from "../sim/vehicle/params";
 import { shadeSunBy } from "./bakedLighting";
-import { CAR_ORDER } from "./estimatesView";
 import type { SceneFrame } from "./frame";
 
 const MODEL_URL = "/models/race_car.glb";
@@ -78,9 +77,6 @@ export class CarMesh {
         mesh.material = coated.get(mesh.material)!;
       }
       o.castShadow = o.receiveShadow = true;
-      // over the filters' ellipses and dots (see estimatesView). Only on
-      // meshes: three.js sorts first by the nearest group's renderOrder
-      o.renderOrder = CAR_ORDER;
       const m = (o as THREE.Mesh).material;
       for (const x of Array.isArray(m) ? m : [m]) materials.add(x);
     });
@@ -195,8 +191,6 @@ class ContactPatch {
       new THREE.MeshBasicMaterial({ color: 0x000000, map: texture, transparent: true, opacity: CONTACT_DARKNESS, depthWrite: false }),
     );
     this.mesh.frustumCulled = false; // its vertices move every frame
-    // under the car, over the filters' ellipses on the road
-    this.mesh.renderOrder = CAR_ORDER - 0.5;
   }
 
   /** Drape the patch over the ground under the car. */

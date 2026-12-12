@@ -52,8 +52,7 @@ async function main() {
   const rig = new CameraRig(view);
   rig.setMode("chase");
 
-  const estimatesView = new EstimatesView(world, frame, bank);
-  view.scene.add(estimatesView.group);
+  const estimatesView = new EstimatesView(frame, bank);
   const beamViews = ESTIMATOR_KINDS.filter((k) => k.lidar).map((k) => new BeamMatchView(world, frame, bank, k.id));
   for (const b of beamViews) view.scene.add(b.group);
 
@@ -106,6 +105,7 @@ async function main() {
     if (baked) carMesh.setSunlight(sunOnCar());
     rig.update(carMesh.group.position, sim.car.yaw, dt);
     estimatesView.update();
+    estimatesView.render(view.renderer);
     for (const b of beamViews) b.update();
     hud.update(sim, bank, state.timeScale, state.paused);
     plots.draw();

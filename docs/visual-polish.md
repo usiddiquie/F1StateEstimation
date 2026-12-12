@@ -31,6 +31,24 @@ What was done, and what is left. Nothing here affects the simulation.
      draws into a 4× multisampled buffer; better on thin edges than SMAA.
    - A gentle colour grade: lifted shadows, cool shadows and warm highlights,
      a little saturation, a faint vignette (src/render/grading.ts).
+4. **The filters' drawings as light on the ground** (src/render/groundLights.ts).
+   Not a disc drawn over the scene but a pool of the filter's colour added
+   as light by the ground's own shaders (road, lines, kerbs, run-off, racing
+   line, ground): it follows every bump, takes on the colour underneath,
+   and the barriers hide it like they hide the road. Widths are in metres,
+   so it shrinks with distance like the rest of the scene: a crisp ring
+   round a pool brightest at the centre. The light never lifts a pixel past
+   1.0, so kerbs and lines crossing the ring far off don't twinkle. Where
+   filters' pools overlap their light adds up. A pool bigger than about a
+   car's ellipse dims with its area, like a lamp spread wider, so dead
+   reckoning's (kilometres across) doesn't tint the whole scene; its ring
+   stays.
+   The estimate dots are worked out the same way. The sigma points and
+   particles, hundreds of spots, are drawn each frame from straight above
+   into a 2048² light map (16–256 m square round them, moved in whole
+   texels, mipmapped so far-off spots don't twinkle) that the ground shaders
+   look up; where particles crowd, their light adds up. Nothing is drawn
+   over the scene any more, so the car no longer needs a draw order.
 
 ## Not done
 
