@@ -48,8 +48,8 @@ function surpriseColor(b: BeamMatch, used: boolean, out: THREE.Color): THREE.Col
  */
 export class EkfLidarView {
   readonly group = new THREE.Group();
-  /** how many times longer than they are the innovations are drawn */
-  magnify = 1;
+  /** how many times longer than they are the innovations are drawn (with the estimates' magnifier) */
+  magnify = 100;
   private readonly beams: Fan;
   private readonly ticks: Fan;
   private readonly world: World;

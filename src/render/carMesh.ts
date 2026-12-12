@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { CarState } from "../sim/vehicle/car";
 import type { VehicleParams } from "../sim/vehicle/params";
+import { CAR_ORDER } from "./estimatesView";
 import type { SceneFrame } from "./frame";
 
 const MODEL_URL = "/models/race_car.glb";
@@ -53,7 +54,11 @@ export class CarMesh {
     this.group.add(model);
 
     this.group.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+      if (!(o as THREE.Mesh).isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      // over the filters' ellipses, under their dots (see estimatesView). Only on
+      // meshes: three.js sorts first by the nearest group's renderOrder
+      o.renderOrder = CAR_ORDER;
     });
   }
 

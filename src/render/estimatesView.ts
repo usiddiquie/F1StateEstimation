@@ -1,28 +1,27 @@
 import * as THREE from "three";
 import { STATE } from "../estimation/estimator";
 import type { BankEntry, FilterBank } from "../estimation/filterBank";
-import { angleDiff } from "../sim/angles";
-import type { VehicleParams } from "../sim/vehicle/params";
 import type { World } from "../sim/world";
 import type { SceneFrame } from "./frame";
 
 type Pose = { x: number; y: number; heading: number };
 
-const RING_POINTS = 64;
-/** drawn this far above the ground, so lines don't sink into it [m] */
+const SEGMENTS = 64;
+/** drawn this far above the ground, so nothing sinks into it [m] */
 const LIFT = 0.15;
+/** radius of the dot at the estimated position [m] */
+const MARKER_RADIUS = 0.6;
 
 /**
- * Where each running filter thinks the car is:
- * - a ghost car: a translucent box in the filter's colour at its estimated
- *   pose;
- * - its uncertainty: a patch on the ground, strongest at the estimate and
- *   fading out with the filter's own probability of the car being there, with
- *   a faint ring at 3σ (inside which it is 99% sure the car is).
+ * Where each running filter thinks the car is, on the ground in the filter's
+ * colour:
+ * - a dot with a white rim at its estimated position;
+ * - its uncertainty: a filled ellipse with a solid edge at 3σ (inside which it
+ *   is 99% sure the car is).
  *
- * Everything is drawn from the filter's error relative to the true car, in the
- * car's own frame (along, across, heading, and the position covariance turned
- * the same way), added back onto where the car is now. That allows two things
+ * Both are drawn from the filter's error relative to the true car, in the
+ * car's own frame (along, across, and the position covariance turned the same
+ * way), added back onto where the car is now. That allows two things
  * for the eye, neither of which touches the filters or the plots:
  *
  * - `magnify`: a good filter's errors and uncertainty can be far smaller than
@@ -41,18 +40,16 @@ export class EstimatesView {
   private readonly views = new Map<string, FilterView>();
   private readonly world: World;
   private readonly frame: SceneFrame;
-  private readonly car: VehicleParams;
   private readonly bank: FilterBank;
-  private flags = { ghosts: true, uncertainty: true };
+  private flags = { markers: true, uncertainty: true };
   /** how many times the errors and uncertainty are drawn larger than they are */
-  magnify = 1;
+  magnify = 100;
   /** time constant of the display averaging [s]; 0 for none */
   smoothing = 0.5;
 
-  constructor(world: World, frame: SceneFrame, car: VehicleParams, bank: FilterBank) {
+  constructor(world: World, frame: SceneFrame, bank: FilterBank) {
     this.world = world;
     this.frame = frame;
-    this.car = car;
     this.bank = bank;
     this.group.userData.noAmbientOcclusion = true;
     bank.onReset(() => {
@@ -60,8 +57,8 @@ export class EstimatesView {
     });
   }
 
-  get showGhosts(): boolean { return this.flags.ghosts; }
-  set showGhosts(v: boolean) { this.flags.ghosts = v; }
+  get showMarkers(): boolean { return this.flags.markers; }
+  set showMarkers(v: boolean) { this.flags.markers = v; }
   get showUncertainty(): boolean { return this.flags.uncertainty; }
   set showUncertainty(v: boolean) { this.flags.uncertainty = v; }
 
@@ -80,7 +77,7 @@ export class EstimatesView {
       const entry = this.bank.entries.get(id);
       view.root.visible = entry !== undefined;
       if (!entry) continue;
-      view.ghost.visible = this.flags.ghosts;
+      view.marker.visible = this.flags.markers;
       view.uncertainty.visible = this.flags.uncertainty;
       const est = entry.estimator.estimate();
       const e = view.smoother.step(carFrameError(est.mean, est.covariance, then), now.t, this.smoothing);
@@ -92,7 +89,7 @@ export class EstimatesView {
   private viewFor(id: string, entry: BankEntry): FilterView {
     let v = this.views.get(id);
     if (!v) {
-      v = new FilterView(entry.kind.color, this.world, this.frame, this.car);
+      v = new FilterView(entry.kind.color, this.world, this.frame);
       this.views.set(id, v);
       this.group.add(v.root);
     }
@@ -104,7 +101,6 @@ export class EstimatesView {
 interface CarFrameError {
   along: number;
   across: number;
-  heading: number;
   /** covariance of (along, across) */
   pAA: number;
   pAC: number;
@@ -118,7 +114,6 @@ function carFrameError(mean: number[], cov: number[][], truth: Pose): CarFrameEr
   return {
     along: c * dx + s * dy,
     across: -s * dx + c * dy,
-    heading: angleDiff(truth.heading, mean[STATE.heading]),
     // R P Rᵀ with R the turn into the car's frame
     pAA: c * c * a + 2 * c * s * b + s * s * d,
     pAC: -c * s * a + (c * c - s * s) * b + c * s * d,
@@ -151,13 +146,20 @@ class ErrorSmoother {
 }
 
 /**
- * A disc of radius 1 whose colour fades as a 2D Gaussian with σ = 1/3: so,
- * stretched to the 3σ ellipse, its opacity follows the filter's probability
- * density, from full at the estimate to about 1% of that at the edge.
+ * A disc of radius 1, to be stretched onto a circle or ellipse: filled with
+ * `color`, from `fillCentre` opacity in the middle to `fillEdge` at the rim,
+ * with a solid rim `edgePx` pixels wide (the same on screen however the disc
+ * is stretched or far away).
  */
-function fadingDiscMaterial(color: string): THREE.ShaderMaterial {
+function discMaterial(o: { color: string; edgeColor: string; fillCentre: number; fillEdge: number; edgePx: number }): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { color: { value: new THREE.Color(color) }, peak: { value: 0.75 } },
+    uniforms: {
+      color: { value: new THREE.Color(o.color) },
+      edgeColor: { value: new THREE.Color(o.edgeColor) },
+      fillCentre: { value: o.fillCentre },
+      fillEdge: { value: o.fillEdge },
+      edgePx: { value: o.edgePx },
+    },
     vertexShader: /* glsl */ `
       varying vec2 vUnit;
       void main() {
@@ -166,76 +168,78 @@ function fadingDiscMaterial(color: string): THREE.ShaderMaterial {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 color;
-      uniform float peak;
+      uniform vec3 edgeColor;
+      uniform float fillCentre;
+      uniform float fillEdge;
+      uniform float edgePx;
       varying vec2 vUnit;
       void main() {
-        float r2 = dot(vUnit, vUnit);         // (distance / 3σ)²
-        gl_FragColor = vec4(color, peak * exp(-4.5 * r2));
+        float r = length(vUnit);
+        float px = fwidth(r);                 // one pixel, in units of the radius
+        float rim = smoothstep(1.0 - (edgePx + 1.0) * px, 1.0 - edgePx * px, r);
+        float outside = smoothstep(1.0 - px, 1.0, r);
+        float fill = mix(fillCentre, fillEdge, r * r);
+        gl_FragColor = vec4(mix(color, edgeColor, rim), mix(fill, 1.0, rim) * (1.0 - outside));
       }`,
-    transparent: true,
+    // blended, but in the opaque pass so renderOrder can place it among the
+    // ground and the car (see ELLIPSE_ORDER)
+    transparent: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     depthTest: false,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 }
 
+/**
+ * Order of drawing: the ground and everything else (0), the ellipse, the car,
+ * then the dot: a good filter's dot is usually under the car, and would be
+ * hidden.
+ */
+export const ELLIPSE_ORDER = 1;
+export const CAR_ORDER = 2;
+export const MARKER_ORDER = 3;
+
 class FilterView {
   readonly root = new THREE.Group();
-  readonly ghost: THREE.Mesh;
-  /** the fading patch and its 3σ ring */
-  readonly uncertainty = new THREE.Group();
-  /** the average the ghost and patch are drawn from */
+  /** a dot at the estimated position */
+  readonly marker: THREE.Mesh;
+  /** the 3σ ellipse */
+  readonly uncertainty: THREE.Mesh;
+  /** the average the dot and ellipse are drawn from */
   readonly smoother = new ErrorSmoother();
   private readonly world: World;
   private readonly frame: SceneFrame;
 
-  constructor(color: string, world: World, frame: SceneFrame, car: VehicleParams) {
+  constructor(color: string, world: World, frame: SceneFrame) {
     this.world = world;
     this.frame = frame;
-    // the box is built in three.js axes: x forward, y up, z to the right
-    this.ghost = new THREE.Mesh(
-      new THREE.BoxGeometry(car.length, 1.2, car.width).translate(0, 0.6, 0),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false }),
-    );
-    const edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(this.ghost.geometry),
-      new THREE.LineBasicMaterial({ color }),
-    );
-    this.ghost.add(edges);
-
-    // the uncertainty is an overlay: drawn over the scene, so an estimate that
-    // has wandered off across the hills doesn't vanish into them
-    // both in a unit circle, stretched and turned onto the ellipse by the group's matrix
-    const patch = new THREE.Mesh(new THREE.CircleGeometry(1, RING_POINTS), fadingDiscMaterial(color));
-    const ringGeometry = new THREE.BufferGeometry().setFromPoints(
-      Array.from({ length: RING_POINTS }, (_, i) => {
-        const t = (2 * Math.PI * i) / RING_POINTS;
-        return new THREE.Vector3(Math.cos(t), Math.sin(t), 0);
-      }),
-    );
-    const ring = new THREE.LineLoop(
-      ringGeometry,
-      new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.5 }),
-    );
-    for (const o of [patch, ring]) {
-      o.frustumCulled = false;
-      o.renderOrder = 9;
+    // both are overlays, drawn over the scene so an estimate that has wandered
+    // off across the hills doesn't vanish into them; both are a unit disc,
+    // stretched and turned into place by their matrix
+    const disc = new THREE.CircleGeometry(1, SEGMENTS);
+    this.uncertainty = new THREE.Mesh(disc, discMaterial({ color, edgeColor: color, fillCentre: 0.8, fillEdge: 0.55, edgePx: 3 }));
+    this.uncertainty.renderOrder = ELLIPSE_ORDER;
+    this.marker = new THREE.Mesh(disc, discMaterial({ color, edgeColor: "#ffffff", fillCentre: 1, fillEdge: 1, edgePx: 2.5 }));
+    this.marker.renderOrder = MARKER_ORDER;
+    for (const m of [this.uncertainty, this.marker]) {
+      m.frustumCulled = false;
+      m.matrixAutoUpdate = false;
     }
-    this.uncertainty.add(patch, ring);
-    this.uncertainty.matrixAutoUpdate = false;
-
-    this.root.add(this.ghost, this.uncertainty);
+    this.root.add(this.uncertainty, this.marker);
   }
 
-  /** Draw the ghost and patch: the car's pose now, plus k × the error `e`. */
+  /** Draw the dot and ellipse: the car's position now, plus k × the error `e`. */
   place(now: Pose, e: CarFrameError, k: number): void {
     const c = Math.cos(now.heading), s = Math.sin(now.heading);
     const x = now.x + k * (c * e.along - s * e.across);
     const y = now.y + k * (s * e.along + c * e.across);
-    const z = this.world.ground.height(x, y);
-    this.ghost.position.copy(this.frame.toVector(x, y, z));
-    // three.js turns about its y axis (up); simulation headings are anticlockwise seen from above
-    this.ghost.rotation.set(0, now.heading + k * e.heading, 0);
+    // flat at the estimate's ground height (an ellipse big enough for the
+    // hills to matter is a filter that has lost the car anyway)
+    const lift = this.world.ground.height(x, y) + LIFT;
+    this.stretch(this.marker, x, y, lift, 0, MARKER_RADIUS, MARKER_RADIUS);
 
     // the 3σ ellipse from the eigenvectors of the 2×2 covariance, in the car's
     // frame, then turned with the car
@@ -243,18 +247,19 @@ class FilterView {
     const mid = (a + d) / 2, r = Math.hypot((a - d) / 2, b);
     const l1 = Math.max(0, mid + r), l2 = Math.max(0, mid - r);
     const angle = now.heading + 0.5 * Math.atan2(2 * b, a - d);
-    const ca = Math.cos(angle), sa = Math.sin(angle);
     // tiny but not zero, so the matrix can still be inverted
-    const r1 = Math.max(1e-4, 3 * k * Math.sqrt(l1)), r2 = Math.max(1e-4, 3 * k * Math.sqrt(l2));
-    // the unit circle's x and y axes go to the ellipse's axes; flat at the
-    // centre's ground height (an ellipse big enough for the hills to matter is
-    // a filter that has lost the car anyway)
-    const lift = z + LIFT;
-    const centre = this.frame.toVector(x, y, lift);
-    const axis1 = this.frame.toVector(x + r1 * ca, y + r1 * sa, lift).sub(centre);
-    const axis2 = this.frame.toVector(x - r2 * sa, y + r2 * ca, lift).sub(centre);
+    this.stretch(this.uncertainty, x, y, lift, angle,
+      Math.max(1e-4, 3 * k * Math.sqrt(l1)), Math.max(1e-4, 3 * k * Math.sqrt(l2)));
+  }
+
+  /** Put the unit disc `m` at (x, y), its x axis along `angle` stretched to r1, its y axis to r2. */
+  private stretch(m: THREE.Mesh, x: number, y: number, z: number, angle: number, r1: number, r2: number): void {
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    const centre = this.frame.toVector(x, y, z);
+    const axis1 = this.frame.toVector(x + r1 * ca, y + r1 * sa, z).sub(centre);
+    const axis2 = this.frame.toVector(x - r2 * sa, y + r2 * ca, z).sub(centre);
     const normal = new THREE.Vector3().crossVectors(axis1, axis2).normalize();
-    this.uncertainty.matrix.makeBasis(axis1, axis2, normal).setPosition(centre);
-    this.uncertainty.matrixWorldNeedsUpdate = true;
+    m.matrix.makeBasis(axis1, axis2, normal).setPosition(centre);
+    m.matrixWorldNeedsUpdate = true;
   }
 }

@@ -31,13 +31,13 @@ export function addEstimatorControls(gui: GUI, bank: FilterBank, view: Estimates
     const on = { value: bank.entries.has(kind.id) };
     folder.add(on, "value").name(kind.name).onChange((v: boolean) => bank.enable(kind.id, v));
   }
-  folder.add(view, "showGhosts").name("show estimated cars");
+  folder.add(view, "showMarkers").name("show estimated positions");
   folder.add(view, "showUncertainty").name("show uncertainty");
-  const magnify = { value: view.magnify };
-  folder.add(magnify, "value", { "×1": 1, "×10": 10, "×100": 100 }).name("magnify errors")
-    .onChange((k: number) => {
-      view.magnify = k;
-      ekfLidar.magnify = k;
+  // the EKF's errors are millimetres: drawn as they are, nothing would show
+  const magnify = { on: view.magnify > 1 };
+  folder.add(magnify, "on").name("magnify errors ×100")
+    .onChange((on: boolean) => {
+      view.magnify = ekfLidar.magnify = on ? 100 : 1;
     });
   // only what is drawn: the plots always show the filters' raw estimates
   folder.add(view, "smoothing", 0, 2, 0.1).name("display smoothing s");

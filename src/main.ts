@@ -50,7 +50,7 @@ async function main() {
 
   const lidarView = new LidarView(world, frame, MAX_LIDAR_BEAMS);
   view.scene.add(lidarView.group);
-  const estimatesView = new EstimatesView(world, frame, sim.options.car, bank);
+  const estimatesView = new EstimatesView(world, frame, bank);
   view.scene.add(estimatesView.group);
   const ekfLidarView = new EkfLidarView(world, frame, bank);
   view.scene.add(ekfLidarView.group);
