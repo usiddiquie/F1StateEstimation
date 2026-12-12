@@ -124,10 +124,20 @@ function putSim(out: Float32Array, k: number, x: number, y: number, z: number, n
   out[k * 7 + 6] = footprint;
 }
 
-/** Write sample `k`: the platform mesh's surface at simulation (x, y). */
-function putGround(out: Float32Array, k: number, x: number, y: number, footprint: number) {
+/**
+ * Write sample `k`: the platform mesh's surface at simulation (x, y), or level
+ * `floor` if that is higher. (Beside the run-off, the mesh dips a few
+ * centimetres where it tucks under it, see Ground.meshHeight: lit as if level,
+ * that dip doesn't show as a dark rim where the run-off narrows.)
+ */
+function putGround(out: Float32Array, k: number, x: number, y: number, footprint: number, floor = -Infinity) {
+  const h = grid.heightAt(x, y);
+  if (floor >= h) {
+    putSim(out, k, x, y, floor, [0, 0, 1], footprint);
+    return;
+  }
   // normal of the mesh triangle there, from its heights a small step either way
-  const e = 0.05, h = grid.heightAt(x, y);
+  const e = 0.05;
   const n = normalOf([2 * e, 0, grid.heightAt(x + e, y) - grid.heightAt(x - e, y)], [0, 2 * e, grid.heightAt(x, y + e) - grid.heightAt(x, y - e)]);
   putSim(out, k, x, y, h, n, footprint);
 }
@@ -151,8 +161,8 @@ function makeSamples(first: number, count: number): Float32Array {
       const [nx, ny] = leftNormal(p.heading);
       const x = p.x + lat * nx, y = p.y + lat * ny;
       if (lat > p.widthLeft + world.ground.runoff.at(s, 1) || lat < -p.widthRight - world.ground.runoff.at(s, -1)) {
-        // beyond the run-off: the ground mesh
-        putGround(out, k, x, y, ribbon.texel);
+        // beyond the run-off: the ground, level with the road edge or above it
+        putGround(out, k, x, y, ribbon.texel, roadHeightAt(p, lat > 0 ? p.widthLeft : -p.widthRight));
         continue;
       }
       const forward = [Math.cos(p.heading), Math.sin(p.heading), p.grade];
