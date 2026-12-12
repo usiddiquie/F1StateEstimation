@@ -58,7 +58,8 @@ export class Dock {
     refresh();
   }
 
-  private refresh(): void {
+  /** Bring every button up to date, after something other than a button changed what it shows. */
+  refresh(): void {
     for (const r of this.refreshers) r();
   }
 

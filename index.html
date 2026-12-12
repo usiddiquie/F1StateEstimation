@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>State Estimation</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #e8e0d4; }
       canvas { display: block; }
@@ -20,14 +21,73 @@
       .dock-panels:not(:has(> :not([style*="display: none"]))) { display: none; }
       .dock-panels > * { flex: none; }
       .plots { width: 320px; display: flex; flex-direction: column; gap: 6px; }
-      .dock-buttons { display: flex; flex-direction: column; gap: 4px; max-width: 336px; flex: none; }
-      .dock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; pointer-events: auto; }
-      .dock-row span { font: 11px ui-monospace, Menlo, monospace; color: #7a7f85; width: 46px; }
-      .dock-row button {
-        font: 11px ui-monospace, Menlo, monospace; color: #7a7f85; cursor: pointer;
-        background: rgba(255, 255, 255, 0.5); border: 0; border-radius: 4px; padding: 3px 9px;
+      /* the button rows sit on a panel of their own so they read against the sky and grass */
+      .dock-buttons {
+        display: flex; flex-direction: column; gap: 6px; width: 320px; box-sizing: border-box; flex: none;
+        padding: 7px 8px; background: rgba(255, 255, 255, 0.9); border-radius: 6px;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); pointer-events: auto;
       }
-      .dock-row button.on { color: #2b2f33; background: rgba(255, 255, 255, 0.85); font-weight: 600; }
+      /* the label keeps a column of its own, so buttons that wrap line up under the first */
+      .dock-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-left: 50px; }
+      .dock-row span {
+        position: absolute; left: 0; top: 0; line-height: 24px;
+        font: 600 11px/24px ui-monospace, Menlo, monospace; color: #2b2f33;
+      }
+      .dock-row button {
+        font: 12px ui-monospace, Menlo, monospace; color: #3d4247; cursor: pointer;
+        background: #fff; border: 1px solid #c4c9ce; border-radius: 4px; padding: 3px 7px;
+      }
+      .dock-row button:hover { border-color: #8a9096; }
+      .dock-row button.on { color: #fff; background: #2b2f33; border-color: #2b2f33; font-weight: 600; }
+      /* the control panel's filter folders: a switch beside each title, and a line saying what the filter is */
+      .lil-gui.filter-folder { position: relative; }
+      /* written against lil-gui's own checkbox rules, which these must outrank */
+      .lil-gui input[type=checkbox].filter-switch {
+        position: absolute; top: 4px; right: 8px; margin: 0; padding: 0;
+        width: 28px; height: 16px; border-radius: 8px; background: #555; transition: background 0.15s;
+      }
+      .lil-gui input[type=checkbox].filter-switch::before {
+        content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+        border-radius: 50%; background: #ddd; transition: transform 0.15s;
+      }
+      .lil-gui input[type=checkbox].filter-switch:checked { background: var(--on); }
+      .lil-gui input[type=checkbox].filter-switch:checked::before { transform: translateX(12px); background: #fff; }
+      .lil-gui input[type=checkbox].filter-switch:focus-visible { box-shadow: none; outline: 2px solid #fff; outline-offset: 1px; }
+      .filter-note { padding: 4px 8px 6px; font-size: 11px; line-height: 1.4; color: #b8bec4; }
+      /* the theory pane, beside the left column: equations need more width than the plots */
+      .theory {
+        position: fixed; left: 344px; top: 12px; bottom: 12px; width: max(360px, min(520px, calc(100vw - 344px - 272px)));
+        display: flex; flex-direction: column; box-sizing: border-box;
+        background: rgba(255, 255, 255, 0.95); border-radius: 6px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+        color: #2b2f33; pointer-events: auto;
+      }
+      .theory-head {
+        display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 4px 14px;
+        font: 600 12px ui-monospace, Menlo, monospace;
+      }
+      .theory-close {
+        border: 0; background: none; cursor: pointer; font-size: 18px; line-height: 1; color: #5a6066;
+        padding: 2px 6px; border-radius: 4px;
+      }
+      .theory-close:hover { background: #eceff1; }
+      .theory-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 14px 8px; border-bottom: 1px solid #e3e6e9; }
+      .theory-tabs button {
+        font: 12px ui-monospace, Menlo, monospace; color: #3d4247; cursor: pointer;
+        background: #fff; border: 1px solid #c4c9ce; border-left: 3px solid var(--filter, #c4c9ce);
+        border-radius: 4px; padding: 3px 8px;
+      }
+      .theory-tabs button:hover { border-color: #8a9096; border-left-color: var(--filter, #8a9096); }
+      .theory-tabs button.on { color: #fff; background: #2b2f33; border-color: #2b2f33; border-left-color: var(--filter, #2b2f33); font-weight: 600; }
+      .theory-body {
+        flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 16px 16px;
+        font: 13.5px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      .theory-body h3 { font: 600 12px ui-monospace, Menlo, monospace; margin: 16px 0 4px; text-transform: uppercase; letter-spacing: 0.04em; color: #5a6066; }
+      .theory-body p { margin: 6px 0; }
+      .theory-body ul { margin: 6px 0; padding-left: 20px; }
+      .theory-body li { margin: 3px 0; }
+      .theory-body .katex { font-size: 1.08em; }
+      .theory-body .katex-display { margin: 10px 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
       .chart { background: rgba(255, 255, 255, 0.78); border-radius: 6px; padding: 5px 8px 6px; }
       .chart-head { font: 11px ui-monospace, Menlo, monospace; color: #2b2f33; display: flex; gap: 10px; flex-wrap: wrap; }
       .chart-title { font-weight: 600; margin-right: auto; }
@@ -38,7 +98,7 @@
       .chart canvas { display: block; width: 100%; height: 50px; margin-top: 3px; }
       .lidar-plot { width: 320px; box-sizing: border-box; }
       .lidar-plot canvas { height: auto; aspect-ratio: 1; }
-      .lidar-plot .chart-head:last-child { margin-top: 3px; color: #7a7f85; }
+      .lidar-plot .lidar-foot { margin-top: 3px; color: #7a7f85; flex-direction: column; gap: 1px; white-space: nowrap; }
       /* as wide as the other panels; a line too long for that wraps */
       .hud {
         width: 320px; box-sizing: border-box; white-space: pre-wrap; margin: 0; padding: 10px 14px;

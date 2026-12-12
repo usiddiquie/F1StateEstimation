@@ -21,6 +21,8 @@ export class LidarPlot {
   /** the distance from the lidar to the plot's edge [m]; hits further out are left off */
   range = 40;
   private readonly canvas: HTMLCanvasElement;
+  /** under the plot: the scan's time on one line, its beam counts on the next */
+  private readonly time: HTMLElement;
   private readonly info: HTMLElement;
   /** the car's length and width, to draw it to scale [m] */
   private readonly car: { length: number; width: number; mountForward: number };
@@ -35,11 +37,12 @@ export class LidarPlot {
     head.className = "chart-head";
     head.innerHTML = `<span class="chart-title">lidar scan (car frame, nose up)</span>` +
       `<span class="chart-key"><i style="background:${HIT}"></i>hits</span>`;
+    this.time = document.createElement("span");
     this.info = document.createElement("span");
     this.canvas = document.createElement("canvas");
     const foot = document.createElement("div");
-    foot.className = "chart-head";
-    foot.appendChild(this.info);
+    foot.className = "chart-head lidar-foot";
+    foot.append(this.time, this.info);
     this.element.append(head, this.canvas, foot);
     container.appendChild(this.element);
   }
@@ -115,7 +118,8 @@ export class LidarPlot {
 
     const scan = this.scan;
     if (!scan) {
-      this.info.textContent = "no scan yet";
+      this.time.textContent = "no scan yet";
+      this.info.textContent = "";
       return;
     }
 
@@ -151,7 +155,8 @@ export class LidarPlot {
 
     const beams = scan.ranges.length;
     const beyond = returns - shown;
-    this.info.textContent = `t ${scan.t.toFixed(1)} s · ${returns}/${beams} beams returned` +
+    this.time.textContent = `t ${scan.t.toFixed(1)} s`;
+    this.info.textContent = `${returns}/${beams} beams returned` +
       (beyond ? ` · ${beyond} beyond ${this.range} m` : "");
   }
 }

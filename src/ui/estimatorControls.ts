@@ -22,37 +22,67 @@ function beamLegend(): HTMLElement {
 }
 
 /**
- * The "Estimation" folder of the control panel: which filters run, and what of
- * theirs is drawn. Turning a filter on starts it from a fresh guess at where
- * the car is now.
+ * A switch beside `folder`'s title that turns a filter on and off, in the
+ * filter's colour. It sits next to the title rather than in it (the title is a
+ * button, which can't hold another control), so flicking it neither opens nor
+ * closes the folder, and it shows whether the filter runs with the folder shut.
+ */
+function filterSwitch(folder: GUI, name: string, color: string, get: () => boolean, set: (on: boolean) => void): void {
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.className = "filter-switch";
+  input.setAttribute("role", "switch");
+  input.setAttribute("aria-label", `run ${name}`);
+  input.style.setProperty("--on", color);
+  input.checked = get();
+  input.addEventListener("change", () => set(input.checked));
+  folder.domElement.classList.add("filter-folder");
+  folder.domElement.appendChild(input);
+}
+
+/** A line of muted text at the top of `folder`. */
+function note(folder: GUI, text: string): void {
+  const el = document.createElement("div");
+  el.className = "filter-note";
+  el.textContent = text;
+  folder.$children.prepend(el);
+}
+
+/**
+ * The "Estimation" folder of the control panel: a folder for each filter, with
+ * a switch beside its title that runs it or not, and in it what is drawn of
+ * that filter alone; then what is drawn of them all. Turning a filter on starts
+ * it from a fresh guess at where the car is now.
  */
 export function addEstimatorControls(gui: GUI, feed: FilterFeed, view: EstimatesView, beamViews: BeamMatchView[]): GUI {
   const folder = gui.addFolder("Estimation");
   for (const kind of ESTIMATOR_KINDS) {
-    const on = { value: feed.isRunning(kind.id) };
-    folder.add(on, "value").name(kind.name).onChange((v: boolean) => feed.enable(kind.id, v));
+    const sub = folder.addFolder(kind.name);
+    filterSwitch(sub, kind.name, kind.color, () => feed.isRunning(kind.id), (on) => feed.enable(kind.id, on));
+    note(sub, kind.summary);
+    if (kind.id === "ukf") sub.add(view, "showSigmaPoints").name("show sigma points");
+    if (kind.id === "pf") sub.add(view, "showParticles").name("show particles");
+    const beams = beamViews.find((b) => b.filterId === kind.id);
+    if (beams) {
+      const legend = beamLegend();
+      const showLegend = () => (legend.style.display = beams.show ? "" : "none");
+      sub.add(beams, "show").name("show the beams it used").onChange(showLegend).domElement.after(legend);
+      showLegend();
+    }
+    sub.close();
   }
   folder.add(view, "showMarkers").name("show estimated positions");
   folder.add(view, "showUncertainty").name("show uncertainty");
-  folder.add(view, "showSigmaPoints").name("show UKF sigma points");
-  folder.add(view, "showParticles").name("show particles");
-  // the filters' errors are millimetres: drawn as they are, nothing would show
+  // the lidar filters' errors are millimetres: drawn as they are, nothing would
+  // show. Dead reckoning's are metres, so it is always drawn as it is.
   const magnify = { on: view.magnify > 1 };
-  folder.add(magnify, "on").name("magnify errors ×100")
+  folder.add(magnify, "on").name("magnify lidar filter errors ×100")
     .onChange((on: boolean) => {
       view.magnify = on ? 100 : 1;
       for (const b of beamViews) b.magnify = view.magnify;
     });
   // only what is drawn: the plots always show the filters' raw estimates
   folder.add(view, "smoothing", 0, 2, 0.1).name("display smoothing s");
-  const legend = beamLegend();
-  const showLegend = () => (legend.style.display = beamViews.some((b) => b.show) ? "" : "none");
-  for (const b of beamViews) {
-    const name = ESTIMATOR_KINDS.find((k) => k.id === b.filterId)?.name ?? b.filterId;
-    // the legend follows the last checkbox
-    folder.add(b, "show").name(`show beams the ${name} used`).onChange(showLegend).domElement.after(legend);
-  }
-  showLegend();
   folder.add({ restart: () => feed.reset() }, "restart").name("restart filters here");
   return folder;
 }

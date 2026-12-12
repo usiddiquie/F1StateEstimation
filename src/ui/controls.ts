@@ -18,9 +18,11 @@ export interface PlaybackState {
  *   corners too fast and runs wide.
  * - Time scale speeds the simulation up or slows it down; the physics step is
  *   the same, there are just more or fewer of them per frame.
- * - "racing line" shows or hides the line the controller follows, drawn on
- *   the road.
- * - "trees" shows or hides the trees, for a faster frame on a slow machine.
+ * - Under "View": the camera, and "racing line", which shows or hides the line
+ *   the controller follows, drawn on the road, and "trees", which shows or
+ *   hides the trees, for a faster frame on a slow machine.
+ *
+ * The panel starts open, with its folders closed.
  */
 export function buildControls(
   sim: Simulation,
@@ -62,19 +64,23 @@ export function buildControls(
     .add(grip, "margin", 0.5, 1.0, 0.01)
     .name("margin used")
     .onFinishChange((v: number) => sim.setBelievedGrip(grip.believed, v));
+  conditions.close();
 
   const time = gui.addFolder("Time");
   time.add(playback, "timeScale", [0.1, 0.25, 0.5, 1, 2, 5, 10, 20]).name("time scale");
   time.add(playback, "paused");
   time.add({ resetCar }, "resetCar").name("reset car");
+  time.close();
 
+  const view = gui.addFolder("View");
   const camera = { mode: rig.mode as CameraMode };
-  gui
+  view
     .add(camera, "mode", ["chase", "orbit", "free"])
     .name("camera")
     .onChange((m: CameraMode) => rig.setMode(m));
-  gui.add(racingLine, "visible").name("racing line");
-  if (trees) gui.add(trees, "visible").name("trees");
+  view.add(racingLine, "visible").name("racing line");
+  if (trees) view.add(trees, "visible").name("trees");
+  view.close();
 
   return gui;
 }

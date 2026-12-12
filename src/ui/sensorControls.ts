@@ -124,6 +124,6 @@ export function addSensorControls(gui: GUI, sensors: SensorSuite, lidarPlot: Lid
     },
   }, "reset").name("reset noise");
 
-  for (const f of [imuFolder, wheelFolder, lidarFolder]) f.close();
+  for (const f of [imuFolder, wheelFolder, lidarFolder, folder]) f.close();
   return folder;
 }

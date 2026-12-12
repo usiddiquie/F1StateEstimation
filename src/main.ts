@@ -23,6 +23,7 @@ import { LidarPlot } from "./ui/lidarPlot";
 import { PlotPanel } from "./ui/plotPanel";
 import { addSensorControls } from "./ui/sensorControls";
 import { addSensorPlots } from "./ui/sensorPlots";
+import { TheoryPane } from "./ui/theoryPane";
 
 async function main() {
   const json = (await (await fetch("/tracks/spa.json")).json()) as TrackJSON;
@@ -42,7 +43,7 @@ async function main() {
   // the car starts just before the line, rolling at the planned speed
   const sim = new Simulation(world);
   // the filters, run side by side on the car's sensors, each in a web worker
-  const bank = new WorkerBank(sim, ["ekf"]);
+  const bank = new WorkerBank(sim, ["pf"]);
   const start = world.racingLine.length - 150;
   const resetCar = () => {
     sim.laps.length = 0;
@@ -75,6 +76,9 @@ async function main() {
   const panels = dock.row("panels");
   dock.toggleElement(panels, "lidar", lidarPlot.element);
   dock.toggleElement(panels, "stats", hud.element);
+  // beside the column rather than in it: wider, and it scrolls on its own
+  const theory = new TheoryPane(document.body, () => dock.refresh());
+  dock.toggleElement(panels, "theory", theory.element, false);
   const gui = buildControls(
     sim,
     rig,
@@ -88,7 +92,6 @@ async function main() {
   );
   addEstimatorControls(gui, bank, estimatesView, beamViews);
   addSensorControls(gui, sim.sensors, lidarPlot);
-  gui.close();
 
   // the baked sunlight on the road under the car, averaged from nose to tail so
   // it dims gradually as the car drives into a shadow

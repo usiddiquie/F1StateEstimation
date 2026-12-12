@@ -53,7 +53,8 @@ const PARTICLE_LOOK = { fill: 0.6, rim: 0, rimFraction: 0 };
  * - `magnify`: a good filter's errors and uncertainty can be far smaller than
  *   the car (the EKF's are millimetres). The error and the patch are drawn
  *   that many times larger; whether the true car sits inside the patch is the
- *   same question at every zoom.
+ *   same question at every zoom. Dead reckoning, which drifts by metres, is
+ *   always drawn at true scale (EstimatorKind.trueScale).
  * - `smoothing`: the error and covariance are averaged over about this many
  *   seconds. A filter's estimate jumps a little with every lidar scan (10
  *   times a second) and its uncertainty grows between scans and shrinks at
@@ -111,15 +112,16 @@ export class EstimatesView {
       view.setVisible(shot !== undefined && this.flags.uncertainty, shot !== undefined && this.flags.markers);
       if (!shot) continue;
       const { estimate: est, truthAtStep: then } = shot;
+      const magnify = estimatorKind(id).trueScale ? 1 : this.magnify;
       const e = view.smoother.step(carFrameError(est.mean, est.covariance, then), now.t, this.smoothing);
-      const at = view.place(now, e, this.magnify);
+      const at = view.place(now, e, magnify);
       if (this.flags.sigmaPoints && shot.sigmaPoints) {
-        view.placeSigmaPoints(shot.sigmaPoints, now, then, this.magnify, this.smoothing, spots);
+        view.placeSigmaPoints(shot.sigmaPoints, now, then, magnify, this.smoothing, spots);
       } else {
         view.hideSigmaPoints();
       }
       if (this.flags.particles && shot.particles) {
-        view.placeParticles(shot.particles, est.mean, at, now, then, this.magnify, spots);
+        view.placeParticles(shot.particles, est.mean, at, now, then, magnify, spots);
       } else {
         view.hideParticles();
       }
