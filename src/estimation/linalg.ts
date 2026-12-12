@@ -53,8 +53,12 @@ export function symmetrize(a: Matrix): Matrix {
   return a.map((row, i) => row.map((v, j) => (v + a[j][i]) / 2));
 }
 
-/** Solves A x = b for symmetric positive definite A (Cholesky). */
-export function solveSpd(a: Matrix, b: Vector): Vector {
+/**
+ * Cholesky factor of a symmetric positive definite A: the lower triangular L
+ * with L Lᵀ = A. A matrix square root: for a covariance, its columns are
+ * directions that, taken one standard deviation each, rebuild the covariance.
+ */
+export function cholesky(a: Matrix): Matrix {
   const n = a.length;
   const l = zeros(n);
   for (let i = 0; i < n; i++) {
@@ -69,6 +73,17 @@ export function solveSpd(a: Matrix, b: Vector): Vector {
       }
     }
   }
+  return l;
+}
+
+/** Solves A x = b for symmetric positive definite A (Cholesky). */
+export function solveSpd(a: Matrix, b: Vector): Vector {
+  return choleskySolve(cholesky(a), b);
+}
+
+/** Solves L Lᵀ x = b, given the Cholesky factor L. */
+export function choleskySolve(l: Matrix, b: Vector): Vector {
+  const n = l.length;
   const y = new Array<number>(n);
   for (let i = 0; i < n; i++) {
     let s = b[i];

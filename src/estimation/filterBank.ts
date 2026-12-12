@@ -2,6 +2,7 @@ import { Random } from "../sim/random";
 import type { Simulation } from "../sim/simulation";
 import { DeadReckoning } from "./deadReckoning";
 import { Ekf } from "./ekf";
+import { Ukf } from "./ukf";
 import { STATE, STATE_SIZE, type Estimate, type Estimator, type FilterContext, type InitialGuess } from "./estimator";
 import { diag } from "./linalg";
 import { toMeasurement } from "./measurements";
@@ -12,15 +13,18 @@ import { compare, ErrorStats, type ErrorSample, type Truth } from "./metrics";
 export interface EstimatorKind {
   id: string;
   name: string;
-  /** for its ghost car and plot lines */
+  /** for its marker, ellipse and plot lines */
   color: string;
+  /** whether it uses the lidar (and so reports its matching: see LidarMatching) */
+  lidar?: boolean;
   create(ctx: FilterContext): Estimator;
 }
 
 /** Every filter there is, in the order they appear in the panel. */
 export const ESTIMATOR_KINDS: EstimatorKind[] = [
   { id: "deadReckoning", name: "dead reckoning", color: "#7b5ea7", create: (ctx) => new DeadReckoning(ctx) },
-  { id: "ekf", name: "EKF", color: "#2a9d8f", create: (ctx) => new Ekf(ctx) },
+  { id: "ekf", name: "EKF", color: "#2a9d8f", lidar: true, create: (ctx) => new Ekf(ctx) },
+  { id: "ukf", name: "UKF", color: "#c2549d", lidar: true, create: (ctx) => new Ukf(ctx) },
 ];
 
 /**
@@ -77,7 +81,7 @@ export class FilterBank {
   private readonly resetListeners: (() => void)[] = [];
   private nextSample = 0;
 
-  constructor(sim: Simulation, enabled: string[] = ["ekf"], start = DEFAULT_START_UNCERTAINTY, seed = 7) {
+  constructor(sim: Simulation, enabled: string[] = ["ekf", "ukf"], start = DEFAULT_START_UNCERTAINTY, seed = 7) {
     this.sim = sim;
     this.start = { ...start };
     this.random = new Random(seed);
@@ -170,7 +174,7 @@ export class FilterBank {
    * What a filter is told about the world. The sensors' noise comes from their
    * current settings, as if the spec sheet were exact.
    */
-  private context(): FilterContext {
+  context(): FilterContext {
     const s = this.sim.sensors;
     return {
       map: this.sim.world.wallFaces,
@@ -182,7 +186,8 @@ export class FilterBank {
     };
   }
 
-  private initialGuess(): InitialGuess {
+  /** A fresh starting guess near the car: the truth plus the start uncertainty's error. */
+  initialGuess(): InitialGuess {
     const truth = this.truth();
     const { position, heading } = this.start;
     const s = this.sim.sensors;

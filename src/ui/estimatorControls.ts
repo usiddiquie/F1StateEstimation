@@ -1,6 +1,6 @@
 import type GUI from "lil-gui";
 import { ESTIMATOR_KINDS, type FilterBank } from "../estimation/filterBank";
-import { SURPRISE_COLORS, type EkfLidarView } from "../render/ekfLidarView";
+import { SURPRISE_COLORS, type BeamMatchView } from "../render/beamMatchView";
 import type { EstimatesView } from "../render/estimatesView";
 
 /** What the beam colours mean, shown under the beams checkbox. */
@@ -10,7 +10,7 @@ function beamLegend(): HTMLElement {
   const key = (color: string, text: string) =>
     `<span><i style="background:${color}"></i>${text}</span>`;
   el.innerHTML =
-    "colour: how far the reading was from what the EKF expected<br>" +
+    "colour: how far the reading was from what the filter expected<br>" +
     key(SURPRISE_COLORS.expected, "as expected") +
     key(SURPRISE_COLORS.unusual, "2σ") +
     key(SURPRISE_COLORS.rare, "3σ") +
@@ -25,7 +25,7 @@ function beamLegend(): HTMLElement {
  * theirs is drawn. Turning a filter on starts it from a fresh guess at where
  * the car is now.
  */
-export function addEstimatorControls(gui: GUI, bank: FilterBank, view: EstimatesView, ekfLidar: EkfLidarView): GUI {
+export function addEstimatorControls(gui: GUI, bank: FilterBank, view: EstimatesView, beamViews: BeamMatchView[]): GUI {
   const folder = gui.addFolder("Estimation");
   for (const kind of ESTIMATOR_KINDS) {
     const on = { value: bank.entries.has(kind.id) };
@@ -33,20 +33,24 @@ export function addEstimatorControls(gui: GUI, bank: FilterBank, view: Estimates
   }
   folder.add(view, "showMarkers").name("show estimated positions");
   folder.add(view, "showUncertainty").name("show uncertainty");
-  // the EKF's errors are millimetres: drawn as they are, nothing would show
+  folder.add(view, "showSigmaPoints").name("show UKF sigma points");
+  // the filters' errors are millimetres: drawn as they are, nothing would show
   const magnify = { on: view.magnify > 1 };
   folder.add(magnify, "on").name("magnify errors ×100")
     .onChange((on: boolean) => {
-      view.magnify = ekfLidar.magnify = on ? 100 : 1;
+      view.magnify = on ? 100 : 1;
+      for (const b of beamViews) b.magnify = view.magnify;
     });
   // only what is drawn: the plots always show the filters' raw estimates
   folder.add(view, "smoothing", 0, 2, 0.1).name("display smoothing s");
-  const beams = folder.add(ekfLidar, "show").name("show beams the EKF used");
   const legend = beamLegend();
-  beams.domElement.after(legend);
-  const showLegend = (v: boolean) => (legend.style.display = v ? "" : "none");
-  beams.onChange(showLegend);
-  showLegend(ekfLidar.show);
+  const showLegend = () => (legend.style.display = beamViews.some((b) => b.show) ? "" : "none");
+  for (const b of beamViews) {
+    const name = ESTIMATOR_KINDS.find((k) => k.id === b.filterId)?.name ?? b.filterId;
+    // the legend follows the last checkbox
+    folder.add(b, "show").name(`show beams the ${name} used`).onChange(showLegend).domElement.after(legend);
+  }
+  showLegend();
   folder.add({ restart: () => bank.reset() }, "restart").name("restart filters here");
   return folder;
 }

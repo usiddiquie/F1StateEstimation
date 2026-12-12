@@ -6,10 +6,10 @@ estimate its state (later, SLAM).
 
 Current stage: **a car with its own dynamics, driven round the racing line by a
 path-following controller, carrying an IMU, wheel speed sensors and a 2D
-lidar, and an extended Kalman filter (EKF) that tracks it from those sensors to
-within a few centimetres**. You can change the road's grip, and whether the
-controller knows about it, and each sensor's noise. The UKF and particle filter
-come next.
+lidar, and an extended and an unscented Kalman filter (EKF, UKF) that track it
+from those sensors to within a few centimetres**. You can change the road's
+grip, and whether the controller knows about it, and each sensor's noise. The
+particle filter comes next.
 
 ## Running it
 
@@ -131,9 +131,10 @@ a filter that is honest about its uncertainty.
 |---|---|
 | Dead reckoning (`deadReckoning.ts`) | The baseline: integrates the motion model and its covariance, never looks at the lidar. The default gyro bias turns the heading by ~50° in a lap. |
 | EKF (`ekf.ts`) | Predicts as dead reckoning does. Each lidar scan, ~36 beams are cast against the map from the estimated pose (`models/lidar.ts`, with the range's derivatives by the pose) and applied one at a time; beams over 3σ out are rejected, and if most of a scan is, the filter widens its uncertainty and tries again. About 3 cm rms position error, 0.01° heading, NEES ~3; it works out the gyro bias and tyre size within a lap. |
+| UKF (`ukf.ts`) | Takes no derivatives: it pushes sigma points (the mean, and a pair either side along each direction of the covariance's square root) through the real models and takes the mean and covariance of where they land. Predict: 23 points over the state and the five inputs' noise. Lidar: 13 points over the state, each cast against the map, and all the beams at once. As good as the EKF on a normal lap (its mean even accounts for the heading's uncertainty shortening the path, which the EKF can't); about twice as good when the car slides on a low-grip road (`npm run laps -- --grip 0.85 --believed 1`), where the models bend most. |
 
-In the browser, the Estimation folder chooses which filters run (the EKF, by
-default) and what is drawn for each, in its colour on the ground: a dot at
+In the browser, the Estimation folder chooses which filters run (the EKF and
+UKF, by default) and what is drawn for each, in its colour on the ground: a dot at
 its estimated position, and a filled ellipse out to 3σ of its uncertainty
 (where it is 99% sure the car is). The EKF's errors are millimetres, smaller
 than a tyre, so "magnify errors ×100" (on by default) draws the dot 100 times
@@ -142,15 +143,16 @@ true car sits inside the ellipse, the filter is honest at any zoom. Magnified, t
 small jump at every lidar scan becomes a blur, so "display smoothing" averages
 what is drawn over about half a second. It averages the error and covariance
 in the true car's frame, so the drawing stays on the car at any speed; the
-plots always show the raw estimates.
+plots always show the raw estimates. For the UKF, "show UKF sigma points"
+draws its 13 sigma points as small dots, magnified and averaged the same way.
 The "estimation" plots show each filter's errors inside a shaded band of ±3σ of
 its own uncertainty (an honest filter keeps its line inside its band), and its
-bias and slide estimates against the truth. For the EKF, "show beams the EKF
-used" draws the ~36 beams of the last scan from where the filter thought the
+bias and slide estimates against the truth. For the EKF and UKF, "show beams
+the EKF (UKF) used" draws the ~36 beams of the last scan from where the filter thought the
 lidar was, out to what the lidar read, coloured by how surprised it was
 (green as expected, yellow 2σ, orange 3σ, red rejected), with a tick across
 each where it expected the wall (the gap is the innovation, magnified too).
-The "EKF lidar" plots show how surprised each scan left it, in its own σ
+The "EKF lidar" and "UKF lidar" plots show how surprised each scan left it, in its own σ
 (about 1 if it is honest), and how many beams it used and rejected. `npm run
 laps` prints each filter's errors per lap.
 
@@ -186,7 +188,7 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/render/cameraRig.ts` | Chase, orbit and free camera |
 | `src/render/lidarView.ts` | The latest lidar scan: hits as dots, optionally the beams |
 | `src/render/estimatesView.ts` | Each filter's estimate: ghost car, trail, 3σ ellipse |
-| `src/render/ekfLidarView.ts` | The beams the EKF used from the last scan, coloured by surprise |
+| `src/render/beamMatchView.ts` | The beams a filter used from the last scan, coloured by surprise |
 | `src/ui/` | Control panel (lil-gui), HUD, live plots (sensors, estimation) |
 | `src/main.ts` | Loads the track, runs the simulation in real time and draws it |
 

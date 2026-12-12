@@ -71,3 +71,17 @@ export function expectedBeams(
   }
   return out;
 }
+
+/**
+ * Just the ranges the chosen beams should read from the pose in state `s`
+ * (Infinity where a beam hits nothing): the measurement model without its
+ * derivatives, for filters that don't linearise.
+ */
+export function predictedRanges(
+  map: SegmentIndex<unknown>, lidar: LidarConfig, s: Vector, beamCount: number, beams: readonly number[],
+): number[] {
+  const h = s[STATE.heading];
+  const px = s[STATE.x] + lidar.mountForward * Math.cos(h), py = s[STATE.y] + lidar.mountForward * Math.sin(h);
+  const ranges = castRays(map.near(px, py, lidar.maxRange), px, py, h, beamCount, lidar.maxRange);
+  return beams.map((i) => ranges[i]);
+}

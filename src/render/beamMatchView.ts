@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import { Ekf, type BeamMatch } from "../estimation/ekf";
 import type { FilterBank } from "../estimation/filterBank";
+import { isLidarMatching, type BeamMatch } from "../estimation/lidarUpdate";
 import { MAX_LIDAR_BEAMS } from "../sim/sensors/lidar";
 import type { World } from "../sim/world";
 import type { SceneFrame } from "./frame";
@@ -32,7 +32,7 @@ function surpriseColor(b: BeamMatch, used: boolean, out: THREE.Color): THREE.Col
 }
 
 /**
- * The beams the EKF used from the last lidar scan, as the filter saw them.
+ * The beams a filter (the EKF or UKF) used from the last lidar scan, as it saw them.
  *
  * Each beam is a line from where the filter thought the lidar was out to the
  * range the lidar read, coloured by how surprised the filter was: green when
@@ -46,7 +46,7 @@ function surpriseColor(b: BeamMatch, used: boolean, out: THREE.Color): THREE.Col
  * second), so with the car moving it trails the ghost by up to a tenth of a
  * second; pause to study it.
  */
-export class EkfLidarView {
+export class BeamMatchView {
   readonly group = new THREE.Group();
   /** how many times longer than they are the innovations are drawn (with the estimates' magnifier) */
   magnify = 100;
@@ -55,12 +55,15 @@ export class EkfLidarView {
   private readonly world: World;
   private readonly frame: SceneFrame;
   private readonly bank: FilterBank;
+  /** which filter's beams */
+  readonly filterId: string;
   private shown: { t: number; magnify: number } = { t: -1, magnify: 1 };
 
-  constructor(world: World, frame: SceneFrame, bank: FilterBank) {
+  constructor(world: World, frame: SceneFrame, bank: FilterBank, filterId: string) {
     this.world = world;
     this.frame = frame;
     this.bank = bank;
+    this.filterId = filterId;
     this.beams = new Fan(BEAM_WIDTH);
     this.ticks = new Fan(TICK_WIDTH);
     this.group.add(this.beams.lines, this.ticks.lines);
@@ -76,8 +79,8 @@ export class EkfLidarView {
   }
 
   update(): void {
-    const ekf = this.bank.entries.get("ekf")?.estimator;
-    const r = ekf instanceof Ekf ? ekf.lastUpdate : null;
+    const f = this.bank.entries.get(this.filterId)?.estimator;
+    const r = f && isLidarMatching(f) ? f.lastUpdate : null;
     if (!r) {
       this.beams.count = this.ticks.count = 0;
       for (const f of [this.beams, this.ticks]) f.flush(this.frame);

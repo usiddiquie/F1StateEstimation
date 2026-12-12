@@ -65,6 +65,15 @@ export class DeadReckoning implements Estimator {
     if (dt <= 0) return;
     const u = { ...now };
     for (const k of INPUTS) u[k] = (last[k] + now[k]) / 2;
+    this.step(u, dt);
+  }
+
+  /**
+   * Move the mean and covariance on by `dt` with inputs `u`: the mean through
+   * the motion model, the covariance through its derivatives (as the EKF
+   * does), plus the noise the inputs and the drifting states add.
+   */
+  protected step(u: OdometryInput, dt: number): void {
     const { F, G, usage } = motionJacobians(this.mean, u, dt, this.ctx.car, this.slip);
     this.cov = symmetrize(add(sandwich(F, this.cov), processNoise(G, dt, this.noise, usage)));
     this.mean = predictState(this.mean, u, dt, this.ctx.car, this.slip);

@@ -11,13 +11,17 @@ const SEGMENTS = 64;
 const LIFT = 0.15;
 /** radius of the dot at the estimated position [m] */
 const MARKER_RADIUS = 0.6;
+/** radius of the dots at a UKF's sigma points [m] */
+const SIGMA_RADIUS = 0.3;
 
 /**
  * Where each running filter thinks the car is, on the ground in the filter's
  * colour:
  * - a dot with a white rim at its estimated position;
  * - its uncertainty: a filled ellipse with a solid edge at 3σ (inside which it
- *   is 99% sure the car is).
+ *   is 99% sure the car is);
+ * - for a UKF, its sigma points: the 13 states it pushes through the models
+ *   instead of taking derivatives, as small dots where each puts the car.
  *
  * Both are drawn from the filter's error relative to the true car, in the
  * car's own frame (along, across, and the position covariance turned the same
@@ -41,7 +45,7 @@ export class EstimatesView {
   private readonly world: World;
   private readonly frame: SceneFrame;
   private readonly bank: FilterBank;
-  private flags = { markers: true, uncertainty: true };
+  private flags = { markers: true, uncertainty: true, sigmaPoints: true };
   /** how many times the errors and uncertainty are drawn larger than they are */
   magnify = 100;
   /** time constant of the display averaging [s]; 0 for none */
@@ -53,7 +57,7 @@ export class EstimatesView {
     this.bank = bank;
     this.group.userData.noAmbientOcclusion = true;
     bank.onReset(() => {
-      for (const v of this.views.values()) v.smoother.restart();
+      for (const v of this.views.values()) v.restart();
     });
   }
 
@@ -61,6 +65,8 @@ export class EstimatesView {
   set showMarkers(v: boolean) { this.flags.markers = v; }
   get showUncertainty(): boolean { return this.flags.uncertainty; }
   set showUncertainty(v: boolean) { this.flags.uncertainty = v; }
+  get showSigmaPoints(): boolean { return this.flags.sigmaPoints; }
+  set showSigmaPoints(v: boolean) { this.flags.sigmaPoints = v; }
 
   /**
    * Move everything to the filters' current estimates. Call once a frame.
@@ -82,6 +88,12 @@ export class EstimatesView {
       const est = entry.estimator.estimate();
       const e = view.smoother.step(carFrameError(est.mean, est.covariance, then), now.t, this.smoothing);
       view.place(now, e, this.magnify);
+      const f = entry.estimator as Partial<HasSigmaPoints>;
+      if (this.flags.sigmaPoints && typeof f.sigmaPoints === "function") {
+        view.placeSigmaPoints(f.sigmaPoints(), now, then, this.magnify, this.smoothing);
+      } else {
+        view.hideSigmaPoints();
+      }
     }
     for (const [id, entry] of this.bank.entries) if (!this.views.has(id)) this.viewFor(id, entry);
   }
@@ -95,6 +107,11 @@ export class EstimatesView {
     }
     return v;
   }
+}
+
+/** A filter that works with sigma points (the UKF). */
+interface HasSigmaPoints {
+  sigmaPoints(): number[][];
 }
 
 /** A filter's error and position covariance, in the true car's frame. */
@@ -206,17 +223,24 @@ class FilterView {
   readonly uncertainty: THREE.Mesh;
   /** the average the dot and ellipse are drawn from */
   readonly smoother = new ErrorSmoother();
+  /** dots at the sigma points, made when first needed */
+  private readonly sigmaDots: THREE.Mesh[] = [];
+  /** their averaged errors in the car's frame (along, across per point), and when */
+  private sigmaErrors: Float64Array | null = null;
+  private sigmaT = 0;
+  private readonly color: string;
   private readonly world: World;
   private readonly frame: SceneFrame;
 
   constructor(color: string, world: World, frame: SceneFrame) {
+    this.color = color;
     this.world = world;
     this.frame = frame;
     // both are overlays, drawn over the scene so an estimate that has wandered
     // off across the hills doesn't vanish into them; both are a unit disc,
     // stretched and turned into place by their matrix
     const disc = new THREE.CircleGeometry(1, SEGMENTS);
-    this.uncertainty = new THREE.Mesh(disc, discMaterial({ color, edgeColor: color, fillCentre: 0.8, fillEdge: 0.55, edgePx: 3 }));
+    this.uncertainty = new THREE.Mesh(disc, discMaterial({ color, edgeColor: color, fillCentre: 0.65, fillEdge: 0.45, edgePx: 3 }));
     this.uncertainty.renderOrder = ELLIPSE_ORDER;
     this.marker = new THREE.Mesh(disc, discMaterial({ color, edgeColor: "#ffffff", fillCentre: 1, fillEdge: 1, edgePx: 2.5 }));
     this.marker.renderOrder = MARKER_ORDER;
@@ -246,6 +270,60 @@ class FilterView {
     // tiny but not zero, so the matrix can still be inverted
     this.stretch(this.uncertainty, x, y, lift, angle,
       Math.max(1e-4, 3 * k * Math.sqrt(l1)), Math.max(1e-4, 3 * k * Math.sqrt(l2)));
+  }
+
+  /** The car was moved: forget the averages. */
+  restart(): void {
+    this.smoother.restart();
+    this.sigmaErrors = null;
+  }
+
+  /**
+   * Draw the sigma points: like the dot, the car's position now plus k × each
+   * point's error from the truth at the filter's time, averaged per point.
+   */
+  placeSigmaPoints(points: number[][], now: Pose & { t: number }, then: Pose, k: number, timeConstant: number): void {
+    const n = points.length;
+    const cosT = Math.cos(then.heading), sinT = Math.sin(then.heading);
+    const raw = new Float64Array(2 * n);
+    points.forEach((p, i) => {
+      const dx = p[STATE.x] - then.x, dy = p[STATE.y] - then.y;
+      raw[2 * i] = cosT * dx + sinT * dy;
+      raw[2 * i + 1] = -sinT * dx + cosT * dy;
+    });
+    const dt = now.t - this.sigmaT;
+    this.sigmaT = now.t;
+    if (!this.sigmaErrors || this.sigmaErrors.length !== raw.length || dt < 0 || timeConstant <= 0) {
+      this.sigmaErrors = raw;
+    } else {
+      const w = 1 - Math.exp(-dt / timeConstant);
+      for (let i = 0; i < raw.length; i++) this.sigmaErrors[i] += w * (raw[i] - this.sigmaErrors[i]);
+    }
+
+    while (this.sigmaDots.length < n) {
+      const dot = new THREE.Mesh(
+        this.marker.geometry,
+        discMaterial({ color: this.color, edgeColor: "#ffffff", fillCentre: 1, fillEdge: 1, edgePx: 1.5 }),
+      );
+      dot.renderOrder = MARKER_ORDER;
+      dot.frustumCulled = false;
+      dot.matrixAutoUpdate = false;
+      this.sigmaDots.push(dot);
+      this.root.add(dot);
+    }
+    const c = Math.cos(now.heading), s = Math.sin(now.heading);
+    this.sigmaDots.forEach((dot, i) => {
+      dot.visible = i < n;
+      if (i >= n) return;
+      const along = this.sigmaErrors![2 * i], across = this.sigmaErrors![2 * i + 1];
+      const x = now.x + k * (c * along - s * across);
+      const y = now.y + k * (s * along + c * across);
+      this.stretch(dot, x, y, this.world.ground.height(x, y) + LIFT, 0, SIGMA_RADIUS, SIGMA_RADIUS);
+    });
+  }
+
+  hideSigmaPoints(): void {
+    for (const dot of this.sigmaDots) dot.visible = false;
   }
 
   /** Put the unit disc `m` at (x, y), its x axis along `angle` stretched to r1, its y axis to r2. */
