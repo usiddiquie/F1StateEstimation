@@ -62,7 +62,6 @@ export class EstimatesView {
     this.world = world;
     this.frame = frame;
     this.bank = bank;
-    this.group.userData.noAmbientOcclusion = true;
     bank.onReset(() => {
       for (const v of this.views.values()) v.restart();
     });

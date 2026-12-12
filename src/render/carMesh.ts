@@ -154,6 +154,5 @@ function contactShadow(box: THREE.Box3): THREE.Mesh {
   patch.position.set((box.min.x + box.max.x) / 2, 0.01, (box.min.z + box.max.z) / 2);
   // under the car, over the filters' ellipses on the road
   patch.renderOrder = CAR_ORDER - 0.5;
-  patch.userData.noAmbientOcclusion = true;
   return patch;
 }

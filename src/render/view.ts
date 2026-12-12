@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { Lighting } from "./lighting";
@@ -22,9 +21,10 @@ const SKY_RADIUS = 5000;
  *
  * Left-drag rotates, right-drag pans, scroll zooms.
  *
- * Rendering goes through an effect composer: the scene is drawn, then ambient
- * occlusion (GTAO) darkens creases and contact points, which is what makes an
- * all-white scene readable.
+ * Rendering goes through an effect composer, which draws the scene into a
+ * multisampled (antialiased) buffer, then finishes it for the screen. Shadows
+ * and ambient occlusion of the static scene are baked (see BakedLighting), so
+ * none is computed per frame.
  */
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -34,10 +34,10 @@ export class View {
   readonly lighting: Lighting;
   private readonly sky: THREE.Mesh;
   private readonly composer: EffectComposer;
-  private readonly ao: GTAOPass;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    // the composer's buffer does the antialiasing, not the canvas
+    this.renderer = new THREE.WebGLRenderer({ antialias: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
@@ -49,7 +49,6 @@ export class View {
     this.scene.background = SKY.horizon;
     this.scene.fog = new THREE.Fog(SKY.horizon, HAZE_NEAR, HAZE_FAR);
     this.sky = buildSkyDome(SKY_RADIUS);
-    this.sky.userData.noAmbientOcclusion = true;
     this.scene.add(this.sky);
     this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 20_000);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -57,11 +56,12 @@ export class View {
     this.controls.maxPolarAngle = Math.PI * 0.49; // don't go under the ground
     this.lighting = new Lighting(this.scene);
 
-    this.composer = new EffectComposer(this.renderer);
+    // half floats keep the light linear until the output pass tone-maps it;
+    // 4× multisampling smooths edges, including thin ones like barrier tops far away
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.setSize(window.innerWidth, window.innerHeight); // a given buffer keeps its own size until told
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.ao = new OverlayAwareGTAOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
-    this.ao.blendIntensity = 0.8;
-    this.composer.addPass(this.ao);
     this.composer.addPass(new OutputPass());
 
     window.addEventListener("resize", () => this.resize());
@@ -95,8 +95,6 @@ export class View {
     this.camera.far = distance + 6000;
     this.camera.updateProjectionMatrix();
     this.sky.position.copy(this.camera.position);
-    // the occlusion radius is in metres: about a metre close up, wider from afar
-    this.ao.updateGtaoMaterial({ radius: THREE.MathUtils.clamp(distance * 0.02, 0.8, 30) });
   }
 
   /**
@@ -111,28 +109,6 @@ export class View {
       if (this.controls.enabled) this.controls.update();
       this.updateForDistance();
       this.composer.render();
-    });
-  }
-}
-
-/**
- * Ambient occlusion that leaves out overlays (estimates, beams): anything
- * inside an object with `userData.noAmbientOcclusion`. GTAO only skips plain
- * lines and points by itself, so a translucent patch on the ground got a dark
- * halo, as if it were a solid slab.
- */
-class OverlayAwareGTAOPass extends GTAOPass {
-  _overrideVisibility(): void {
-    // @ts-expect-error: not in three's type declarations, but GTAOPass calls it
-    // before drawing the depth and normals it shades from
-    super._overrideVisibility();
-    // @ts-expect-error: as above, restored by _restoreVisibility
-    const cache = this._visibilityCache as THREE.Object3D[];
-    this.scene.traverse((o) => {
-      if (o.visible && (o.userData.noAmbientOcclusion || (o as { isLineSegments2?: boolean }).isLineSegments2)) {
-        o.visible = false;
-        cache.push(o);
-      }
     });
   }
 }

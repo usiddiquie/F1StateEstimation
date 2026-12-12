@@ -189,7 +189,7 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/render/frame.ts` | Converts simulation coordinates to three.js coordinates |
 | `src/render/roadMesh.ts`, `barrierMesh.ts`, `platformMesh.ts` | Mesh builders |
 | `src/render/trackScene.ts` | Puts the meshes together with their materials |
-| `src/render/lighting.ts`, `view.ts` | Sun and sky light, shadows, camera, controls, ambient occlusion |
+| `src/render/lighting.ts`, `view.ts` | Sun and sky light, the car's shadow, camera, controls, antialiasing |
 | `src/render/carMesh.ts`, `racingLineMesh.ts` | The car (steering, rolling wheels) and the racing line on the road |
 | `src/render/cameraRig.ts` | Chase, orbit and free camera |
 | `src/render/lidarView.ts` | The latest lidar scan: hits as dots, optionally the beams |
