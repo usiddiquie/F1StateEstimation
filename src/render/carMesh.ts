@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { CarState } from "../sim/vehicle/car";
 import type { VehicleParams } from "../sim/vehicle/params";
+import { shadeSunBy } from "./bakedLighting";
 import { CAR_ORDER } from "./estimatesView";
 import type { SceneFrame } from "./frame";
 
@@ -18,6 +19,11 @@ const MODEL_URL = "/models/race_car.glb";
  * about y, and spins about its own z, the axle. The model is scaled so its
  * axles land on the simulated car's, and moved so the origin of `group` is on
  * the road under the centre of mass.
+ *
+ * The car casts the only live shadow (see Lighting). It also has a soft dark
+ * patch under it, standing in for the sky light it blocks, which grounds it.
+ * Where the baked lighting has the road in shadow, the car's sunlight is dimmed
+ * to match (see setSunlight).
  */
 export class CarMesh {
   readonly group = new THREE.Group();
@@ -25,6 +31,7 @@ export class CarMesh {
   private readonly wheels: THREE.Object3D[] = [];
   private readonly frame: SceneFrame;
   private readonly wheelRadius: number;
+  private readonly sunlight = { value: 1 };
   private rolled = 0;
 
   static async load(p: VehicleParams, frame: SceneFrame): Promise<CarMesh> {
@@ -53,13 +60,23 @@ export class CarMesh {
     model.position.x = (p.cgToFront - p.cgToRear) / 2; // midway between the axles
     this.group.add(model);
 
+    const materials = new Set<THREE.Material>();
     this.group.traverse((o) => {
       if (!(o as THREE.Mesh).isMesh) return;
       o.castShadow = o.receiveShadow = true;
       // over the filters' ellipses and dots (see estimatesView). Only on
       // meshes: three.js sorts first by the nearest group's renderOrder
       o.renderOrder = CAR_ORDER;
+      const m = (o as THREE.Mesh).material;
+      for (const x of Array.isArray(m) ? m : [m]) materials.add(x);
     });
+    for (const m of materials) shadeSunBy(m, this.sunlight);
+    this.group.add(contactShadow(new THREE.Box3().setFromObject(model)));
+  }
+
+  /** How much sun reaches the car, 0 to 1: less in the shade of a barrier or a hill. */
+  setSunlight(amount: number): void {
+    this.sunlight.value = amount;
   }
 
   /** Place the car where the simulation has it; `distance` is how far it moved since last time. */
@@ -72,4 +89,38 @@ export class CarMesh {
     this.rolled -= distance / this.wheelRadius;
     for (const wheel of this.wheels) wheel.rotation.z = this.rolled;
   }
+}
+
+/** how far the dark patch reaches beyond the car's outline [m] */
+const CONTACT_SPREAD = 0.5;
+const CONTACT_DARKNESS = 0.55;
+
+/**
+ * A soft dark patch on the road under a car whose model fills `box` (in the
+ * car's own frame): darkest in the middle, fading out a little beyond the
+ * car's outline.
+ */
+function contactShadow(box: THREE.Box3): THREE.Mesh {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  // a black rounded rectangle on transparent, blurred: its edge fades over the outer quarter
+  ctx.filter = `blur(${size / 10}px)`;
+  ctx.fillStyle = "#000";
+  ctx.beginPath();
+  ctx.roundRect(size * 0.2, size * 0.2, size * 0.6, size * 0.6, size * 0.15);
+  ctx.fill();
+  const texture = new THREE.CanvasTexture(canvas);
+  const length = box.max.x - box.min.x + 2 * CONTACT_SPREAD, width = box.max.z - box.min.z + 2 * CONTACT_SPREAD;
+  // the canvas square maps to the plane; its shape covers the middle 60%
+  const patch = new THREE.Mesh(
+    new THREE.PlaneGeometry(length / 0.6, width / 0.6).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: CONTACT_DARKNESS, depthWrite: false }),
+  );
+  patch.position.set((box.min.x + box.max.x) / 2, 0.01, (box.min.z + box.max.z) / 2);
+  // under the car, over the filters' ellipses on the road
+  patch.renderOrder = CAR_ORDER - 0.5;
+  patch.userData.noAmbientOcclusion = true;
+  return patch;
 }

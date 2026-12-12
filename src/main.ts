@@ -73,6 +73,18 @@ async function main() {
   addSensorControls(gui, sim.sensors, lidarView);
   gui.close();
 
+  // the baked sunlight on the road under the car, averaged from nose to tail so
+  // it dims gradually as the car drives into a shadow
+  const sunOnCar = () => {
+    const { x, y, yaw } = sim.car;
+    let sum = 0;
+    for (const d of [-1.6, -0.8, 0, 0.8, 1.6]) {
+      const p = world.index.project(x + d * Math.cos(yaw), y + d * Math.sin(yaw));
+      sum += baked!.sunAt(p.s, p.lateral);
+    }
+    return sum / 5;
+  };
+
   // real-time stepping: run as many fixed physics steps as the frame's time covers
   let owed = 0;
   view.start((dt) => {
@@ -84,6 +96,8 @@ async function main() {
       owed -= steps * sim.options.physicsDt;
     }
     carMesh.update(sim.car, Math.hypot(sim.car.x - x0, sim.car.y - y0));
+    view.lighting.follow(carMesh.group.position);
+    if (baked) carMesh.setSunlight(sunOnCar());
     rig.update(carMesh.group.position, sim.car.yaw, dt);
     lidarView.update(sim.sensors.latest.lidar, sim.car.z);
     estimatesView.update();
@@ -104,7 +118,7 @@ async function main() {
       view.camera.position.copy(target).add(new THREE.Vector3(...offset));
       view.controls.update();
     };
-    Object.assign(window, { THREE, view, world, frame, sim, bank, rig, state, racingLine, lidarView, estimatesView, beamViews, plots, lookAt });
+    Object.assign(window, { THREE, view, world, frame, sim, bank, rig, state, carMesh, baked, racingLine, lidarView, estimatesView, beamViews, plots, lookAt });
   }
 }
 

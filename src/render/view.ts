@@ -78,7 +78,6 @@ export class View {
     this.camera.near = THREE.MathUtils.clamp(distance * 0.01, 0.1, 50);
     this.camera.far = distance + 6000;
     this.camera.updateProjectionMatrix();
-    this.lighting.follow(this.camera.position, this.controls.target);
     // the occlusion radius is in metres: about a metre close up, wider from afar
     this.ao.updateGtaoMaterial({ radius: THREE.MathUtils.clamp(distance * 0.02, 0.8, 30) });
   }
