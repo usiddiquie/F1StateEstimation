@@ -33,6 +33,11 @@ export class SegmentIndex<T> {
     });
   }
 
+  /** the grid cells' size [m] */
+  get cellSize(): number {
+    return this.cell;
+  }
+
   private ci(v: number): number {
     return Math.floor(v / this.cell);
   }

@@ -1,5 +1,5 @@
 import type GUI from "lil-gui";
-import { ESTIMATOR_KINDS } from "../estimation/filterBank";
+import { ESTIMATOR_KINDS } from "../estimation/kinds";
 import type { FilterFeed } from "../estimation/snapshot";
 import { SURPRISE_COLORS, type BeamMatchView } from "../render/beamMatchView";
 import type { EstimatesView } from "../render/estimatesView";

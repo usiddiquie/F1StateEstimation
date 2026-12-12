@@ -1,4 +1,4 @@
-import { ESTIMATOR_KINDS } from "../estimation/filterBank";
+import { ESTIMATOR_KINDS } from "../estimation/kinds";
 import type { FilterFeed } from "../estimation/snapshot";
 import type { PlotPanel } from "./plotPanel";
 import { StripChart, type SeriesStyle } from "./stripChart";

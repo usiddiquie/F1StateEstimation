@@ -39,6 +39,12 @@ export interface FilterSnapshot {
   particles?: Float64Array;
   /** for a filter that uses the lidar: what it made of the last scan, or null before the first */
   lidar?: LidarUpdateReport | null;
+  /**
+   * Lidar scans since it started: taken in, and skipped because it was still
+   * busy with earlier measurements when they came (only a filter in a web
+   * worker skips any; see WorkerBank)
+   */
+  lidarScans: { taken: number; skipped: number };
 }
 
 /** A filter that uses the lidar has just taken in a scan. */

@@ -131,9 +131,27 @@ is flat and the slip can't be told from the force, so what the model gets
 wrong is tracked as `slideError`: a state that fades over 0.5 s and whose
 spread follows how hard the tyres are working.
 
-`FilterBank` runs the filters on one stream of measurements, starts them again
-whenever the car is moved (from the true pose plus an error the size of a GPS
-fix), and compares them with the truth 20 times a second (`metrics.ts`).
+The `Harness` (`harness.ts`) is the only part that reads the truth: it strips
+it off the sensor readings, starts the filters again whenever the car is moved
+(from the true pose plus an error the size of a GPS fix), and attaches the
+truth they are compared with, 20 times a second (`metrics.ts`). Each filter
+runs inside a `FilterRunner` (`filterRunner.ts`), which feeds it, judges it
+and keeps what the screen is shown of it. `FilterBank` runs them all in one
+thread, every filter taking every measurement, so its results are the same on
+every run: the tests and `npm run laps` use it.
+
+In the browser each filter runs in a web worker of its own instead
+(`WorkerBank`, `filterWorker.ts`), so the page's thread is left to the
+simulation and the drawing, and the filters run on other cores. Measurements
+go to each worker in batches, one batch at a time. A worker that is still busy
+when a lidar scan comes skips it (only the newest waiting scan is kept); IMU
+and wheel speed readings are never skipped, since the prediction adds them all
+up. So a slow filter takes in fewer scans rather than slowing the page: the
+HUD's "scans" column shows what share it kept up with over the last 2 s. The
+particle filter keeps up to about 2× real time; at 20× even its predictions
+alone are too slow for it, and it falls further and further behind until the
+time scale comes down. The screen sees the filters only through plain-data
+snapshots and events (`snapshot.ts`), so it can't tell the two banks apart.
 Position errors are measured along and across the car's direction. NEES is the
 error measured in the filter's own standard deviations: it averages about 3 for
 a filter that is honest about its uncertainty.
@@ -195,7 +213,11 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/sim/sensors/` | IMU, wheel speed and lidar models, and `SensorSuite`, which samples them |
 | `src/sim/random.ts` | Seeded random numbers for sensor noise |
 | `src/sim/simulation.ts` | Steps car, controller and sensors, times laps, keeps per-lap stats |
-| `src/estimation/` | The filters and what they share: measurement types, `Estimator`, motion model, `FilterBank`, metrics; `snapshot.ts`: the plain-data snapshots and events the screen is shown of the filters |
+| `src/estimation/` | The filters and what they share: measurement types, `Estimator`, motion model, metrics; `kinds.ts`: every filter there is |
+| `src/estimation/harness.ts`, `filterRunner.ts` | The truth's side of the experiment, and one filter with the bookkeeping round it |
+| `src/estimation/filterBank.ts` | All the filters in one thread, for the tests and the lap runner |
+| `src/estimation/workerBank.ts`, `filterWorker.ts` | Each filter in a web worker of its own, for the browser |
+| `src/estimation/snapshot.ts` | The plain-data snapshots and events the screen is shown of the filters |
 | `scripts/run-laps.ts` | `npm run laps`: the simulation without graphics, with each filter's errors per lap |
 | `src/render/frame.ts` | Converts simulation coordinates to three.js coordinates |
 | `src/render/roadMesh.ts`, `barrierMesh.ts`, `platformMesh.ts`, `markingsMesh.ts` | Mesh builders (markings: kerbs, edge lines, start line) |

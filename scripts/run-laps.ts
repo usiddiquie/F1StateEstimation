@@ -15,7 +15,8 @@
  * anything but their own measurements.
  */
 import { parseArgs } from "node:util";
-import { ESTIMATOR_KINDS, FilterBank } from "../src/estimation/filterBank";
+import { FilterBank } from "../src/estimation/filterBank";
+import { ESTIMATOR_KINDS } from "../src/estimation/kinds";
 import { loadTrackFromDisk } from "../src/sim/loadTrackFromDisk";
 import { Simulation } from "../src/sim/simulation";
 import { createWorld } from "../src/sim/world";

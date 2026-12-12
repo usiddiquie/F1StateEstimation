@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { ESTIMATOR_KINDS, FilterBank } from "./estimation/filterBank";
+import { ESTIMATOR_KINDS } from "./estimation/kinds";
+import { WorkerBank } from "./estimation/workerBank";
 import { CameraRig } from "./render/cameraRig";
 import { CarMesh } from "./render/carMesh";
 import { BeamMatchView } from "./render/beamMatchView";
@@ -40,8 +41,8 @@ async function main() {
 
   // the car starts just before the line, rolling at the planned speed
   const sim = new Simulation(world);
-  // the filters, run side by side on the car's sensors
-  const bank = new FilterBank(sim, ["ekf"]);
+  // the filters, run side by side on the car's sensors, each in a web worker
+  const bank = new WorkerBank(sim, ["ekf"]);
   const start = world.racingLine.length - 150;
   const resetCar = () => {
     sim.laps.length = 0;
@@ -111,6 +112,7 @@ async function main() {
       for (let i = 0; i < steps; i++) sim.step();
       owed -= steps * sim.options.physicsDt;
     }
+    bank.send();
     carMesh.update(sim.car, Math.hypot(sim.car.x - x0, sim.car.y - y0));
     view.lighting.follow(carMesh.group.position);
     if (baked) carMesh.setSunlight(sunOnCar());

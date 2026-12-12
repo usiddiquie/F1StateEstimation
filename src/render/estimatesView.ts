@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { STATE, STATE_SIZE } from "../estimation/estimator";
-import { estimatorKind } from "../estimation/filterBank";
+import { estimatorKind } from "../estimation/kinds";
 import type { FilterFeed, FilterSnapshot, Pose } from "../estimation/snapshot";
 import type { Simulation } from "../sim/simulation";
 import type { SceneFrame } from "./frame";
