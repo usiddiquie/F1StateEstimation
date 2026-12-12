@@ -32,7 +32,6 @@ export function addEstimatorControls(gui: GUI, bank: FilterBank, view: Estimates
     folder.add(on, "value").name(kind.name).onChange((v: boolean) => bank.enable(kind.id, v));
   }
   folder.add(view, "showGhosts").name("show estimated cars");
-  folder.add(view, "showTrails").name("show trails");
   folder.add(view, "showUncertainty").name("show uncertainty");
   const magnify = { value: view.magnify };
   folder.add(magnify, "value", { "×1": 1, "×10": 10, "×100": 100 }).name("magnify errors")

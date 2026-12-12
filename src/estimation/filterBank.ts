@@ -12,7 +12,7 @@ import { compare, ErrorStats, type ErrorSample, type Truth } from "./metrics";
 export interface EstimatorKind {
   id: string;
   name: string;
-  /** for its ghost car, trail and plot lines */
+  /** for its ghost car and plot lines */
   color: string;
   create(ctx: FilterContext): Estimator;
 }

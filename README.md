@@ -133,11 +133,11 @@ a filter that is honest about its uncertainty.
 | EKF (`ekf.ts`) | Predicts as dead reckoning does. Each lidar scan, ~36 beams are cast against the map from the estimated pose (`models/lidar.ts`, with the range's derivatives by the pose) and applied one at a time; beams over 3σ out are rejected, and if most of a scan is, the filter widens its uncertainty and tries again. About 3 cm rms position error, 0.01° heading, NEES ~3; it works out the gyro bias and tyre size within a lap. |
 
 In the browser, the Estimation folder chooses which filters run (the EKF, by
-default) and what is drawn for each: a translucent car at its estimate, the
-trail of its estimates, and its uncertainty: a patch that fades out with the
+default) and what is drawn for each: a translucent car at its estimate and its
+uncertainty: a patch that fades out with the
 filter's own probability of the car being there, ringed at 3σ (where it is 99%
 sure the car is). The EKF's errors are millimetres, smaller than a tyre, so
-"magnify errors" (×10, ×100) draws the ghost, trail and patch that many times
+"magnify errors" (×10, ×100) draws the ghost and patch that many times
 further from the true car and the patch that many times larger: if the true
 car sits inside the patch, the filter is honest at any zoom. Magnified, the
 small jump at every lidar scan becomes a blur, so "display smoothing" averages
