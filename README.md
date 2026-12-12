@@ -19,7 +19,12 @@ npm run dev        # http://localhost:5173
 npm test           # unit tests for the simulation code
 npm run build      # type-check and production build
 npm run laps -- --laps 3 --grip 0.8 --believed 1.0   # timed laps, no graphics
+npm run bake       # re-bake the scene's shadows and occlusion (about a minute)
 ```
+
+The static scene's lighting is baked into `public/tracks/spa.lighting.*`.
+Re-run `npm run bake` after changing the track meshes or the sun's direction;
+the page warns in the console when the bake no longer matches.
 
 The panel at the top right sets:
 
@@ -187,7 +192,10 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/estimation/` | The filters and what they share: measurement types, `Estimator`, motion model, `FilterBank`, metrics |
 | `scripts/run-laps.ts` | `npm run laps`: the simulation without graphics, with each filter's errors per lap |
 | `src/render/frame.ts` | Converts simulation coordinates to three.js coordinates |
-| `src/render/roadMesh.ts`, `barrierMesh.ts`, `platformMesh.ts` | Mesh builders |
+| `src/render/roadMesh.ts`, `barrierMesh.ts`, `platformMesh.ts`, `markingsMesh.ts` | Mesh builders (markings: kerbs, edge lines, start line) |
+| `src/render/bakedLighting.ts`, `bakedLightingLayout.ts` | Baked shadows and occlusion: where they are stored, and the shader that reads them |
+| `scripts/bake-lighting.ts`, `scripts/bake/` | `npm run bake`: traces the static scene's lighting on every core, against a small BVH |
+| `src/render/sky.ts`, `grading.ts` | Sky dome and its reflections on the car; the final colour grade |
 | `src/render/trackScene.ts` | Puts the meshes together with their materials |
 | `src/render/lighting.ts`, `view.ts` | Sun and sky light, the car's shadow, camera, controls, antialiasing |
 | `src/render/carMesh.ts`, `racingLineMesh.ts` | The car (steering, rolling wheels) and the racing line on the road |

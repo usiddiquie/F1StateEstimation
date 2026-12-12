@@ -1,51 +1,40 @@
-# Visual polish: ideas for later
+# Visual polish
 
-Nothing here affects the simulation. Best done after the sensors and filters are
-in. Rough order of value.
+What was done, and what is left. Nothing here affects the simulation.
 
-## 1. Bake lighting for the static scene
+## Done
 
-The sun doesn't move and the track never changes, so the shadows and ambient
-occlusion of the road, run-off, barriers and terrain can be computed once and
-stored, instead of being recomputed every frame.
+1. **Baked lighting for the static scene** (`npm run bake`, scripts/bake-lighting.ts).
+   Sun visibility and sky visibility (ambient occlusion) are traced offline on
+   every core against a small BVH of our own (scripts/bake/bvh.ts) and stored
+   next to the track:
+   - road, run-off and 4 m of ground beyond the barriers in a "ribbon" texture
+     addressed by distance along the lap and offset from the centreline, 15 cm
+     texels, cut into chunks stacked in a 4096-wide image;
+   - the rest of the terrain in a 1 m top-down texture;
+   - the barriers per vertex.
 
-- **Per vertex**: store a brightness in each vertex. No textures, but too coarse
-  for crisp barrier shadows on our current meshes.
-- **Lightmap**: a texture laid over the track meshes. Sharper.
-- **How**: cast rays towards the sun (shadow) and over the hemisphere (ambient
-  occlusion) with `three-mesh-bvh`. Either at startup or in an offline Node
-  script that writes a file next to `public/tracks/spa.json`.
-- **Gain**: shadows reach the horizon, cost nothing per frame, and the shadow box
-  and bias settings in `src/render/lighting.ts` go away (with the bugs they caused:
-  detached barrier shadows, shadows ending 40 m ahead).
-- **Catch**: moving the sun (say, a time-of-day slider) means re-baking. Fine
-  offline, slow live.
+   The shaders scale the sun by the first and the sky light by the second
+   (src/render/bakedLighting.ts). Shadows reach the horizon and cost nothing
+   per frame. The page warns in the console when the bake is stale.
+2. **Live shadow for the car only**: a 12 m shadow box following the car
+   (src/render/lighting.ts), a soft contact patch under it, and its sunlight
+   dimmed where the baked lighting has the road in shade.
+3. **Cheap extras**
+   - Environment map: a sky dome, prefiltered, reflected by the car only; the
+     paint has a clear coat (src/render/sky.ts, carMesh.ts).
+   - Kerbs at every corner tighter than 250 m, white lines along the road
+     edges, a start line (src/render/markingsMesh.ts). The dip where the
+     run-off narrows at La Source is baked as level, which hides it.
+   - Haze from 300 m, under a sky gradient background.
+   - Antialiasing: GTAO was dropped (the bake replaces it), so the composer
+     draws into a 4× multisampled buffer; better on thin edges than SMAA.
+   - A gentle colour grade: lifted shadows, cool shadows and warm highlights,
+     a little saturation, a faint vignette (src/render/grading.ts).
 
-## 2. Live shadow for the car only
+## Not done
 
-With the static scene baked, the only moving shadow caster is the car:
-
-- a small, sharp shadow map that follows the car, or
-- a cheap soft "contact shadow" blob under it.
-
-Fallback if we don't bake: three.js cascaded shadow maps (`CSM` addon), several
-shadow maps at different ranges, sharp near the camera and coarser far away.
-
-## 3. Cheap extras (no textures needed)
-
-- **Environment map** so the car's body and glass catch reflections: three.js
-  `RoomEnvironment` or a sky gradient. Biggest win for the car.
-- **Kerbs and road markings**: red and white kerbs on the run-off at corners
-  (would also hide the faint edge where the run-off narrows at La Source), edge
-  lines. As extra geometry or a small shader.
-- **Haze**: a faint fade in the far distance so the hills recede. Not the fog at
-  the platform edges, which we didn't want.
-- **Antialiasing**: post-processing (the GTAO pass) turned off the renderer's
-  built-in antialiasing; an SMAA pass at the end of the composer would bring
-  smooth edges back.
-- **Small touches**: slight lift in the shadows, gentle colour grading, maybe a
-  little bloom on the sky.
-
-## Suggested start
-
-Baked lightmap plus car-only live shadow, then the environment map and SMAA.
+- **Bloom**: tried, but the sky is darker than the sunlit white surfaces, so a
+  threshold low enough to catch the sky makes the whole scene glow.
+- **Moving the sun** (a time-of-day slider) would mean re-baking: fine
+  offline, too slow live.
