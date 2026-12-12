@@ -54,6 +54,38 @@
       .lil-gui input[type=checkbox].filter-switch:checked::before { transform: translateX(12px); background: #fff; }
       .lil-gui input[type=checkbox].filter-switch:focus-visible { box-shadow: none; outline: 2px solid #fff; outline-offset: 1px; }
       .filter-note { padding: 4px 8px 6px; font-size: 11px; line-height: 1.4; color: #b8bec4; }
+      /* the loading screen, over everything until the first frame is drawn */
+      .loading {
+        position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center;
+        background: #e8e0d4; transition: opacity 0.4s ease;
+      }
+      .loading.loading-done { opacity: 0; pointer-events: none; }
+      .loading-card {
+        display: flex; flex-direction: column; align-items: center; gap: 10px; width: 280px; padding: 24px 22px 20px;
+        background: rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
+        font: 12px ui-monospace, Menlo, monospace; color: #5a6066; text-align: center;
+      }
+      .loading-title { font-weight: 600; font-size: 13px; color: #2b2f33; }
+      .loading-step { min-height: 1.4em; }
+      /* the estimate's dot and its uncertainty ring, as on the track; turned by a transform so it
+         keeps going while the page's script is busy */
+      .loading-spinner {
+        width: 34px; height: 34px; box-sizing: border-box; border-radius: 50%;
+        border: 3px solid rgba(61, 127, 217, 0.25); border-top-color: #3d7fd9;
+        animation: loading-spin 0.9s linear infinite;
+      }
+      @keyframes loading-spin { to { transform: rotate(360deg); } }
+      .loading-bar { width: 100%; height: 3px; border-radius: 2px; background: #e3e6e9; overflow: hidden; }
+      .loading-bar i {
+        display: block; height: 100%; background: #3d7fd9; transform: scaleX(0); transform-origin: left;
+        transition: transform 0.3s ease;
+      }
+      .loading-failed .loading-spinner { animation: none; border-color: #c0392b; }
+      .loading-failed .loading-step { color: #c0392b; }
+      @media (prefers-reduced-motion: reduce) {
+        .loading-spinner { animation-duration: 3s; }
+        .loading, .loading-bar i { transition: none; }
+      }
       /* the theory pane, beside the left column: equations need more width than the plots */
       .theory {
         position: fixed; left: 344px; top: 12px; bottom: 12px; width: max(360px, min(520px, calc(100vw - 344px - 272px)));
@@ -108,6 +140,15 @@
     </style>
   </head>
   <body>
+    <!-- shown until the scene's first frame is drawn; taken through its steps by src/ui/loading.ts -->
+    <div id="loading" class="loading" role="status" aria-live="polite">
+      <div class="loading-card">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <div class="loading-title">State estimation at Spa</div>
+        <div class="loading-step">downloading the app</div>
+        <div class="loading-bar" aria-hidden="true"><i></i></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

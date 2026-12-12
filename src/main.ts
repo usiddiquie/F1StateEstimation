@@ -20,21 +20,28 @@ import { addEstimatorControls } from "./ui/estimatorControls";
 import { addEstimatorPlots, addLidarPlots } from "./ui/estimatorPlots";
 import { Dock } from "./ui/dock";
 import { Hud } from "./ui/hud";
+import { LoadingScreen } from "./ui/loading";
 import { LidarPlot } from "./ui/lidarPlot";
 import { PlotPanel } from "./ui/plotPanel";
 import { addSensorControls } from "./ui/sensorControls";
 import { addSensorPlots } from "./ui/sensorPlots";
 import { TheoryPane } from "./ui/theoryPane";
 
+const loading = new LoadingScreen(7);
+
 async function main() {
+  await loading.step("downloading the track");
   const json = (await (await fetch(assetUrl("tracks/spa.json"))).json()) as TrackJSON;
+  await loading.step("reading the track");
   const world = createWorld(json);
   const { track } = world;
   // heights in the scene are relative to the lowest point of the track
   const frame = new SceneFrame(Math.min(...json.centerline.z));
 
   const view = new View(document.body);
+  await loading.step("loading the baked lighting");
   const baked = await BakedLighting.load(json.id);
+  await loading.step("building the scene");
   const trackScene = buildTrackScene(world, frame, baked);
   view.scene.add(trackScene);
   const racingLine = buildRacingLineMesh(world, frame);
@@ -42,6 +49,7 @@ async function main() {
   view.scene.add(racingLine);
 
   // the car starts just before the line, rolling at the planned speed
+  await loading.step("planning the racing line's speeds");
   const sim = new Simulation(world);
   // the filters, run side by side on the car's sensors, each in a web worker
   const bank = new WorkerBank(sim, ["pf"]);
@@ -51,6 +59,7 @@ async function main() {
     sim.placeCar(start, sim.profile.speedAt(start));
   };
   resetCar();
+  await loading.step("loading the car");
   const carMesh = await CarMesh.load(sim.options.car, frame, (x, y) => world.ground.height(x, y));
   carMesh.setEnvironment(buildEnvironment(view.renderer));
   view.scene.add(carMesh.group, carMesh.contactPatch);
@@ -106,6 +115,7 @@ async function main() {
     return sum / 5;
   };
 
+  await loading.step("drawing the first frame");
   // real-time stepping: run as many fixed physics steps as the frame's time covers
   let owed = 0;
   view.start((dt) => {
@@ -147,4 +157,10 @@ async function main() {
   }
 }
 
-main();
+main().then(
+  () => loading.finish(),
+  (e) => {
+    console.error(e);
+    loading.fail(e);
+  },
+);
