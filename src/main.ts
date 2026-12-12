@@ -36,7 +36,7 @@ async function main() {
   // the car starts just before the line, rolling at the planned speed
   const sim = new Simulation(world);
   // the filters, run side by side on the car's sensors
-  const bank = new FilterBank(sim);
+  const bank = new FilterBank(sim, ["ekf"]);
   const start = world.racingLine.length - 150;
   const resetCar = () => {
     sim.laps.length = 0;
@@ -61,6 +61,7 @@ async function main() {
   addEstimatorPlots(plots, bank);
   addLidarPlots(plots, bank, sim);
   addSensorPlots(plots, sim);
+  plots.show = "none";
   const gui = buildControls(sim, rig, state, () => {
     resetCar();
     plots.clear();
@@ -68,6 +69,7 @@ async function main() {
   gui.add(plots, "show", plots.names).name("plots");
   addEstimatorControls(gui, bank, estimatesView, beamViews);
   addSensorControls(gui, sim.sensors, lidarView);
+  gui.close();
 
   // real-time stepping: run as many fixed physics steps as the frame's time covers
   let owed = 0;
