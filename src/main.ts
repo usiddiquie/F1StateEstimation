@@ -34,6 +34,7 @@ async function main() {
   const baked = await BakedLighting.load(json.id);
   view.scene.add(buildTrackScene(world, frame, baked));
   const racingLine = buildRacingLineMesh(world, frame);
+  racingLine.visible = false; // shown from the control panel
   view.scene.add(racingLine);
 
   // the car starts just before the line, rolling at the planned speed
@@ -69,10 +70,16 @@ async function main() {
   const { length, width } = sim.options.car;
   const lidarPlot = new LidarPlot(dock.container, { length, width, mountForward: sim.sensors.lidar.config.mountForward });
   dock.add("lidar", lidarPlot.element);
-  const gui = buildControls(sim, rig, state, () => {
-    resetCar();
-    plots.clear();
-  });
+  const gui = buildControls(
+    sim,
+    rig,
+    state,
+    () => {
+      resetCar();
+      plots.clear();
+    },
+    racingLine,
+  );
   gui.add(plots, "show", plots.names).name("plots");
   addEstimatorControls(gui, bank, estimatesView, beamViews);
   addSensorControls(gui, sim.sensors, lidarPlot);

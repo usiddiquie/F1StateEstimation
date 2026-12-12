@@ -32,7 +32,8 @@ The panel at the top right sets:
 - **controller believes** and **margin used**: the grip the controller plans its
   speeds with, and how much of it it uses. By default the controller knows the
   road grip; untick *controller knows grip* to change one without the other;
-- time scale, pause, reset, and the camera (chase, orbit around the car, free).
+- time scale, pause, reset, and the camera (chase, orbit around the car, free);
+- whether the racing line is drawn on the road (off by default).
 
 In orbit and free mode, left-drag rotates the view, right-drag pans, scroll
 zooms. In development, the browser console has `sim`, `world`, `view`, `rig` and

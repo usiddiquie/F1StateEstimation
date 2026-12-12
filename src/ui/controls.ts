@@ -1,4 +1,5 @@
 import GUI from "lil-gui";
+import type * as THREE from "three";
 import type { CameraMode, CameraRig } from "../render/cameraRig";
 import type { Simulation } from "../sim/simulation";
 
@@ -17,12 +18,15 @@ export interface PlaybackState {
  *   corners too fast and runs wide.
  * - Time scale speeds the simulation up or slows it down; the physics step is
  *   the same, there are just more or fewer of them per frame.
+ * - "racing line" shows or hides the line the controller follows, drawn on
+ *   the road.
  */
 export function buildControls(
   sim: Simulation,
   rig: CameraRig,
   playback: PlaybackState,
   resetCar: () => void,
+  racingLine: THREE.Object3D,
 ): GUI {
   const gui = new GUI({ title: "Controls" });
   const grip = {
@@ -67,6 +71,7 @@ export function buildControls(
     .add(camera, "mode", ["chase", "orbit", "free"])
     .name("camera")
     .onChange((m: CameraMode) => rig.setMode(m));
+  gui.add(racingLine, "visible").name("racing line");
 
   return gui;
 }
