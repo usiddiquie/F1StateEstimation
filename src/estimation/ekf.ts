@@ -1,5 +1,5 @@
 import { DeadReckoning } from "./deadReckoning";
-import { STATE_SIZE, type FilterContext, type InitialGuess } from "./estimator";
+import { STATE, STATE_SIZE, type FilterContext, type InitialGuess } from "./estimator";
 import { symmetrize, type Matrix } from "./linalg";
 import type { LidarMeasurement } from "./measurements";
 import { expectedBeams, type ExpectedBeam } from "./models/lidar";
@@ -42,13 +42,32 @@ export const DEFAULT_EKF_OPTIONS: EkfOptions = {
   maxInflations: 3,
 };
 
+/** One beam of a lidar update: what the filter expected, and what it got. */
+export interface BeamMatch {
+  /** which beam of the scan */
+  beam: number;
+  /** its direction in the world, from the estimated heading [rad] */
+  angle: number;
+  /** the range expected from the estimated pose (moved along by earlier beams) [m] */
+  expected: number;
+  /** the range the lidar read [m] */
+  measured: number;
+  /** measured − expected [m] */
+  innovation: number;
+  /** the innovation in the filter's own standard deviations */
+  normalized: number;
+}
+
 /** What the last lidar update did, for plots and drawing. */
 export interface LidarUpdateReport {
   t: number;
-  /** beams used: where the filter expected them to hit, and the innovation in its own σ */
-  used: { beam: number; hitX: number; hitY: number; innovation: number; normalized: number }[];
+  /** where the filter thought the lidar was when the scan came in */
+  originX: number;
+  originY: number;
+  /** beams used */
+  used: BeamMatch[];
   /** beams rejected by the gate (probably hitting something other than expected) */
-  rejected: { beam: number; hitX: number; hitY: number; innovation: number }[];
+  rejected: BeamMatch[];
   /** beams with no reading, nothing expected, or too grazing to use */
   skipped: number;
   /** how many times the uncertainty had to be widened before the scan fitted */
@@ -136,7 +155,14 @@ export class Ekf extends DeadReckoning {
   private update(m: LidarMeasurement, prior: number[], expected: ExpectedBeam[], chosen: number): LidarUpdateReport {
     const o = this.options;
     const R = this.ctx.lidarNoise.rangeNoise ** 2 + o.modelError ** 2;
-    const report: LidarUpdateReport = { t: m.t, used: [], rejected: [], skipped: chosen - expected.length, inflations: 0 };
+    const h = prior[STATE.heading];
+    const report: LidarUpdateReport = {
+      t: m.t,
+      originX: prior[STATE.x] + this.ctx.lidar.mountForward * Math.cos(h),
+      originY: prior[STATE.y] + this.ctx.lidar.mountForward * Math.sin(h),
+      used: [], rejected: [], skipped: chosen - expected.length, inflations: 0,
+    };
+    const beamStep = (2 * Math.PI) / m.ranges.length;
 
     for (const b of expected) {
       const z = m.ranges[b.beam];
@@ -150,15 +176,19 @@ export class Ekf extends DeadReckoning {
       const nu = z - predicted;
 
       const PHt = this.cov.map((row) => row.reduce((acc, v, j) => acc + v * b.H[j], 0));
-      const S = b.H.reduce((acc, h, j) => acc + h * PHt[j], 0) + R;
+      const S = b.H.reduce((acc, hj, j) => acc + hj * PHt[j], 0) + R;
+      const match: BeamMatch = {
+        beam: b.beam, angle: h + b.beam * beamStep, expected: predicted, measured: z,
+        innovation: nu, normalized: nu / Math.sqrt(S),
+      };
       if (nu * nu > o.gate * o.gate * S) {
-        report.rejected.push({ beam: b.beam, hitX: b.hitX, hitY: b.hitY, innovation: nu });
+        report.rejected.push(match);
         continue;
       }
       const K = PHt.map((v) => v / S);
       for (let j = 0; j < STATE_SIZE; j++) this.mean[j] += K[j] * nu;
       this.cov = josephUpdate(this.cov, K, b.H, R);
-      report.used.push({ beam: b.beam, hitX: b.hitX, hitY: b.hitY, innovation: nu, normalized: nu / Math.sqrt(S) });
+      report.used.push(match);
     }
     return report;
   }

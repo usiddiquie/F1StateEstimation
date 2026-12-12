@@ -66,6 +66,12 @@ export class FilterBank {
   readonly start: StartUncertainty;
   private readonly sim: Simulation;
   private readonly random: Random;
+  /**
+   * The true pose when the filters last stepped (their last IMU sample). The
+   * screen is drawn up to 10 ms later, when the car has moved on by up to
+   * 0.8 m: to see a filter's error, compare its estimate with this.
+   */
+  poseAtLastStep = { x: 0, y: 0, heading: 0 };
   private readonly slip: RearSlip;
   private readonly sampleListeners: ((id: string, e: ErrorSample) => void)[] = [];
   private readonly resetListeners: (() => void)[] = [];
@@ -85,6 +91,7 @@ export class FilterBank {
         else if (m.kind === "wheelSpeeds") f.onWheelSpeeds(m.m);
         else f.onLidar(m.m);
       }
+      if (e.kind === "imu") this.poseAtLastStep = { x: this.sim.car.x, y: this.sim.car.y, heading: this.sim.car.yaw };
       if (e.kind === "imu" && e.reading.t >= this.nextSample - 1e-9) {
         this.nextSample = e.reading.t + 1 / SAMPLE_RATE;
         this.judge();

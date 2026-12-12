@@ -134,12 +134,20 @@ a filter that is honest about its uncertainty.
 
 In the browser, the Estimation folder chooses which filters run (the EKF, by
 default) and what is drawn for each: a translucent car at its estimate, the
-trail of its estimates, and its 3σ ellipse (where it is 99% sure the car is).
+trail of its estimates, and its uncertainty: a patch that fades out with the
+filter's own probability of the car being there, ringed at 3σ (where it is 99%
+sure the car is). The EKF's errors are millimetres, smaller than a tyre, so
+"magnify errors" (×10, ×100) draws the ghost, trail and patch that many times
+further from the true car and the patch that many times larger: if the true
+car sits inside the patch, the filter is honest at any zoom.
 The "estimation" plots show each filter's errors inside a shaded band of ±3σ of
 its own uncertainty (an honest filter keeps its line inside its band), and its
-bias and slide estimates against the truth. For the EKF, "show EKF beam
-matches" marks where it expected each beam to hit (green used, red rejected),
-and the "EKF lidar" plots show how surprised each scan left it, in its own σ
+bias and slide estimates against the truth. For the EKF, "show beams the EKF
+used" draws the ~36 beams of the last scan from where the filter thought the
+lidar was, out to what the lidar read, coloured by how surprised it was
+(green as expected, yellow 2σ, orange 3σ, red rejected), with a tick across
+each where it expected the wall (the gap is the innovation, magnified too).
+The "EKF lidar" plots show how surprised each scan left it, in its own σ
 (about 1 if it is honest), and how many beams it used and rejected. `npm run
 laps` prints each filter's errors per lap.
 
@@ -175,7 +183,7 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/render/cameraRig.ts` | Chase, orbit and free camera |
 | `src/render/lidarView.ts` | The latest lidar scan: hits as dots, optionally the beams |
 | `src/render/estimatesView.ts` | Each filter's estimate: ghost car, trail, 3σ ellipse |
-| `src/render/ekfLidarView.ts` | Where the EKF expected the beams of the last scan to hit |
+| `src/render/ekfLidarView.ts` | The beams the EKF used from the last scan, coloured by surprise |
 | `src/ui/` | Control panel (lil-gui), HUD, live plots (sensors, estimation) |
 | `src/main.ts` | Loads the track, runs the simulation in real time and draws it |
 
