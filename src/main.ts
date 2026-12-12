@@ -46,9 +46,9 @@ async function main() {
     sim.placeCar(start, sim.profile.speedAt(start));
   };
   resetCar();
-  const carMesh = await CarMesh.load(sim.options.car, frame);
+  const carMesh = await CarMesh.load(sim.options.car, frame, (x, y) => world.ground.height(x, y));
   carMesh.setEnvironment(buildEnvironment(view.renderer));
-  view.scene.add(carMesh.group);
+  view.scene.add(carMesh.group, carMesh.contactPatch);
   const rig = new CameraRig(view);
   rig.setMode("chase");
 

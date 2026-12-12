@@ -9,6 +9,10 @@ const SHADOW_MAP_SIZE = 2048;
 /** the shadow camera sits this far up-sun of the car, and sees this deep a slab [m] */
 const SUN_DISTANCE = 50;
 const DEPTH_RANGE = 100;
+const TEXEL = (2 * HALF_SIZE) / SHADOW_MAP_SIZE;
+/** the shadow camera's own axes across the map (three.js points a light's camera with y up) */
+const MAP_X = new THREE.Vector3(0, 1, 0).cross(SUN_FROM).normalize();
+const MAP_Y = SUN_FROM.clone().cross(MAP_X);
 
 /**
  * Sky light plus a sun.
@@ -37,17 +41,25 @@ export class Lighting {
     cam.far = SUN_DISTANCE + DEPTH_RANGE / 2;
     cam.updateProjectionMatrix();
     // offsets that stop the car shadowing itself in stripes
-    const texel = (2 * HALF_SIZE) / SHADOW_MAP_SIZE;
-    shadow.normalBias = texel * 1.5;
+    shadow.normalBias = TEXEL * 1.5;
     shadow.bias = -0.0005;
     shadow.radius = 2;
     scene.add(this.sun);
     scene.add(this.sun.target);
   }
 
-  /** Centre the shadow box on `position` (the car). */
+  /**
+   * Centre the shadow box on `position` (the car), moved to the nearest whole
+   * texel across the map: shifted by fractions of a texel, the map would
+   * sample the car differently every frame and its shadow's edges would crawl.
+   */
   follow(position: THREE.Vector3): void {
-    this.sun.target.position.copy(position);
-    this.sun.position.copy(position).addScaledVector(SUN_FROM, SUN_DISTANCE);
+    const snap = (axis: THREE.Vector3) => Math.round(position.dot(axis) / TEXEL) * TEXEL;
+    const centre = new THREE.Vector3()
+      .addScaledVector(MAP_X, snap(MAP_X))
+      .addScaledVector(MAP_Y, snap(MAP_Y))
+      .addScaledVector(SUN_FROM, position.dot(SUN_FROM));
+    this.sun.target.position.copy(centre);
+    this.sun.position.copy(centre).addScaledVector(SUN_FROM, SUN_DISTANCE);
   }
 }

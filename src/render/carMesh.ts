@@ -23,12 +23,16 @@ const PAINTS = new Set(["RC_Paint", "RC_LightRed"]);
  * the road under the centre of mass.
  *
  * The car casts the only live shadow (see Lighting). It also has a soft dark
- * patch under it, standing in for the sky light it blocks, which grounds it.
+ * patch under it (`contactPatch`, added to the scene separately: it lies on
+ * the ground, not in the car's frame), standing in for the sky light it
+ * blocks, which grounds it.
  * Where the baked lighting has the road in shadow, the car's sunlight is dimmed
  * to match (see setSunlight).
  */
 export class CarMesh {
   readonly group = new THREE.Group();
+  readonly contactPatch: THREE.Mesh;
+  private readonly contact: ContactPatch;
   private readonly frontPivots: THREE.Object3D[] = [];
   private readonly wheels: THREE.Object3D[] = [];
   private readonly frame: SceneFrame;
@@ -37,12 +41,13 @@ export class CarMesh {
   private readonly materials = new Set<THREE.Material>();
   private rolled = 0;
 
-  static async load(p: VehicleParams, frame: SceneFrame): Promise<CarMesh> {
+  /** `groundHeight`: height of the surface at simulation (x, y), for the patch under the car */
+  static async load(p: VehicleParams, frame: SceneFrame, groundHeight: (x: number, y: number) => number): Promise<CarMesh> {
     const gltf = await new GLTFLoader().loadAsync(MODEL_URL);
-    return new CarMesh(p, frame, gltf.scene);
+    return new CarMesh(p, frame, gltf.scene, groundHeight);
   }
 
-  private constructor(p: VehicleParams, frame: SceneFrame, model: THREE.Object3D) {
+  private constructor(p: VehicleParams, frame: SceneFrame, model: THREE.Object3D, groundHeight: (x: number, y: number) => number) {
     this.frame = frame;
     const pivot = (tag: string) => {
       const o = model.getObjectByName(`WheelPivot_${tag}`);
@@ -80,7 +85,8 @@ export class CarMesh {
       for (const x of Array.isArray(m) ? m : [m]) materials.add(x);
     });
     for (const m of materials) shadeSunBy(m, this.sunlight);
-    this.group.add(contactShadow(new THREE.Box3().setFromObject(model)));
+    this.contact = new ContactPatch(new THREE.Box3().setFromObject(model), frame, groundHeight);
+    this.contactPatch = this.contact.mesh;
   }
 
   /**
@@ -111,6 +117,7 @@ export class CarMesh {
     for (const pivot of this.frontPivots) pivot.rotation.y = car.steer;
     this.rolled -= distance / this.wheelRadius;
     for (const wheel of this.wheels) wheel.rotation.z = this.rolled;
+    this.contact.update(car);
   }
 }
 
@@ -125,34 +132,84 @@ function clearCoated(m: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial 
 }
 
 /** how far the dark patch reaches beyond the car's outline [m] */
-const CONTACT_SPREAD = 0.5;
-const CONTACT_DARKNESS = 0.55;
+const CONTACT_SPREAD = 0.6;
+/** rounding of the outline's corners [m] */
+const CONTACT_CORNER = 0.5;
+const CONTACT_DARKNESS = 0.5;
+/** above the ground, clear of the kerbs (3 cm) [m] */
+const CONTACT_LIFT = 0.04;
+/** grid of the patch: it bends with the ground at every vertex */
+const CONTACT_SEGMENTS: [number, number] = [12, 6];
 
 /**
- * A soft dark patch on the road under a car whose model fills `box` (in the
- * car's own frame): darkest in the middle, fading out a little beyond the
- * car's outline.
+ * A soft dark patch on the ground under the car: darkest under its outline,
+ * fading to nothing CONTACT_SPREAD beyond it.
+ *
+ * It is a small grid draped over the ground, every vertex moved to the surface
+ * under it each frame. A flat patch in the car's frame would follow the road's
+ * slope only under the centre of the car, and where the road curves away its
+ * ends would dip under the road, cutting the patch off along a line.
  */
-function contactShadow(box: THREE.Box3): THREE.Mesh {
-  const size = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  // a black rounded rectangle on transparent, blurred: its edge fades over the outer quarter
-  ctx.filter = `blur(${size / 10}px)`;
-  ctx.fillStyle = "#000";
-  ctx.beginPath();
-  ctx.roundRect(size * 0.2, size * 0.2, size * 0.6, size * 0.6, size * 0.15);
-  ctx.fill();
-  const texture = new THREE.CanvasTexture(canvas);
-  const length = box.max.x - box.min.x + 2 * CONTACT_SPREAD, width = box.max.z - box.min.z + 2 * CONTACT_SPREAD;
-  // the canvas square maps to the plane; its shape covers the middle 60%
-  const patch = new THREE.Mesh(
-    new THREE.PlaneGeometry(length / 0.6, width / 0.6).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: CONTACT_DARKNESS, depthWrite: false }),
-  );
-  patch.position.set((box.min.x + box.max.x) / 2, 0.01, (box.min.z + box.max.z) / 2);
-  // under the car, over the filters' ellipses on the road
-  patch.renderOrder = CAR_ORDER - 0.5;
-  return patch;
+class ContactPatch {
+  readonly mesh: THREE.Mesh;
+  /** each vertex's place in the car's frame: forward, right [m] */
+  private readonly local: Float32Array;
+  private readonly frame: SceneFrame;
+  private readonly groundHeight: (x: number, y: number) => number;
+
+  /** `box`: the car model's extent in its own frame (x forward, z right) */
+  constructor(box: THREE.Box3, frame: SceneFrame, groundHeight: (x: number, y: number) => number) {
+    this.frame = frame;
+    this.groundHeight = groundHeight;
+    const half = new THREE.Vector2((box.max.x - box.min.x) / 2, (box.max.z - box.min.z) / 2);
+    const centre = new THREE.Vector2((box.max.x + box.min.x) / 2, (box.max.z + box.min.z) / 2);
+    const size = half.clone().addScalar(CONTACT_SPREAD).multiplyScalar(2);
+    const [nu, nv] = CONTACT_SEGMENTS;
+    const geometry = new THREE.PlaneGeometry(size.x, size.y, nu, nv);
+    const plane = geometry.getAttribute("position");
+    this.local = new Float32Array(plane.count * 2);
+    for (let k = 0; k < plane.count; k++) {
+      // the plane's y is the car's right, for a texture seen the right way up from above
+      this.local[k * 2] = centre.x + plane.getX(k);
+      this.local[k * 2 + 1] = centre.y - plane.getY(k);
+    }
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(plane.count * 3), 3));
+
+    // the shade, from the distance outside a rounded rectangle the size of the car
+    const [tw, th] = [128, 64];
+    const alpha = new Uint8Array(tw * th * 4);
+    for (let j = 0; j < th; j++) {
+      for (let i = 0; i < tw; i++) {
+        const x = Math.abs(((i + 0.5) / tw - 0.5) * size.x), y = Math.abs(((j + 0.5) / th - 0.5) * size.y);
+        const qx = x - (half.x - CONTACT_CORNER), qy = y - (half.y - CONTACT_CORNER);
+        const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - CONTACT_CORNER;
+        const t = THREE.MathUtils.clamp((d + 0.3) / (CONTACT_SPREAD + 0.3), 0, 1);
+        alpha[(j * tw + i) * 4 + 3] = Math.round(255 * (1 - t * t * (3 - 2 * t)));
+      }
+    }
+    const texture = new THREE.DataTexture(alpha, tw, th);
+    texture.magFilter = texture.minFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+    this.mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshBasicMaterial({ color: 0x000000, map: texture, transparent: true, opacity: CONTACT_DARKNESS, depthWrite: false }),
+    );
+    this.mesh.frustumCulled = false; // its vertices move every frame
+    // under the car, over the filters' ellipses on the road
+    this.mesh.renderOrder = CAR_ORDER - 0.5;
+  }
+
+  /** Drape the patch over the ground under the car. */
+  update(car: CarState): void {
+    const pos = this.mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const out = pos.array as Float32Array;
+    const c = Math.cos(car.yaw), s = Math.sin(car.yaw);
+    for (let k = 0; k < pos.count; k++) {
+      const f = this.local[k * 2], r = this.local[k * 2 + 1];
+      // forward is (c, s), right is (s, -c)
+      const x = car.x + f * c + r * s, y = car.y + f * s - r * c;
+      this.frame.write(out, k * 3, x, y, this.groundHeight(x, y) + CONTACT_LIFT);
+    }
+    pos.needsUpdate = true;
+  }
 }
