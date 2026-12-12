@@ -31,18 +31,36 @@ What was done, and what is left. Nothing here affects the simulation.
      draws into a 4× multisampled buffer; better on thin edges than SMAA.
    - A gentle colour grade: lifted shadows, cool shadows and warm highlights,
      a little saturation, a faint vignette (src/render/grading.ts).
-4. **The filters' drawings as light on the ground** (src/render/groundLights.ts).
+
+4. **Coloured, textured surfaces** (src/render/surfaces.ts): dark asphalt,
+   a red-brown run-off, silver barriers, grass beyond them and soil on the
+   platform's sides. No image files: one 256² tileable noise texture is made
+   at startup (~10 ms) and each surface samples it 3–5 times at unrelated
+   scales in world coordinates, for a tint, a roughness change and a bump.
+   Mipmapped and used linearly, so far away it averages to the plain colour;
+   the grass's large patches are also turned, so no tiling grid shows from
+   high up.
+5. **A brighter sky, and bloom** (src/render/sky.ts, view.ts, lighting.ts).
+   Above the horizon the sky is drawn 2.2× its colours, so it is brighter
+   than any sunlit surface, even white paint; the sun, the sky light and the
+   exposure went up to suit the darker ground. That separation is what makes
+   bloom work: its threshold (1.1, linear) catches the sky and sun glints but
+   not the ground, so the skyline glows softly while the track stays crisp.
+   Kept weak and tight, and drawn at half resolution: no measurable cost here
+   (still at 120 Hz). The haze fades to the horizon's plain colour, so far
+   hills stay a shade darker than the sky behind them.
+6. **The filters' drawings as light on the ground** (src/render/groundLights.ts).
    Not a disc drawn over the scene but a pool of the filter's colour added
    as light by the ground's own shaders (road, lines, kerbs, run-off, racing
-   line, ground): it follows every bump, takes on the colour underneath,
+   line, grass): it follows every bump, takes on the texture underneath,
    and the barriers hide it like they hide the road. Widths are in metres,
    so it shrinks with distance like the rest of the scene: a crisp ring
    round a pool brightest at the centre. The light never lifts a pixel past
-   1.0, so kerbs and lines crossing the ring far off don't twinkle. Where
-   filters' pools overlap their light adds up. A pool bigger than about a
-   car's ellipse dims with its area, like a lamp spread wider, so dead
-   reckoning's (kilometres across) doesn't tint the whole scene; its ring
-   stays.
+   1.0, under the bloom threshold, so kerbs and lines crossing the ring far
+   off don't twinkle. Where filters' pools overlap their light adds up. A
+   pool bigger than about a car's ellipse dims with its area, like a lamp
+   spread wider, so dead reckoning's (kilometres across) doesn't tint the
+   whole scene; its ring stays.
    The estimate dots are worked out the same way. The sigma points and
    particles, hundreds of spots, are drawn each frame from straight above
    into a 2048² light map (16–256 m square round them, moved in whole
@@ -50,9 +68,24 @@ What was done, and what is left. Nothing here affects the simulation.
    look up; where particles crowd, their light adds up. Nothing is drawn
    over the scene any more, so the car no longer needs a draw order.
 
+7. **Clouds** (src/render/sky.ts). Painted on the sky dome, not objects:
+   the surfaces' noise texture laid on a flat layer overhead, its peaks drawn
+   as cloud, shaded by comparing the density a step towards the sun (lit
+   edges, grey undersides), faded into the horizon's haze. Four texture
+   lookups per sky pixel, no draw calls; the car's reflections get them free,
+   since the environment map is made from the same dome.
+8. **Trees** (src/render/trees.ts). About 16,700 low-poly conifers and
+   broadleaf trees (about 60 triangles each), woods where the large noise
+   patches are high, a few lone trees elsewhere, none within 15.5 m of the
+   road edge (beyond the barrier and the flat ground behind it). Placement
+   is seeded, so the page and the bake agree. One instanced mesh per kind
+   per 400 m chunk (60 meshes) so chunks out of view are skipped; Lambert,
+   no live shadows. Their shadows and the shade under the woods are baked
+   into the ground (the bake traces their triangles too); the trees
+   themselves aren't. The control panel can hide them on a slow machine.
+   They are not in the simulation: the lidar doesn't see them.
+
 ## Not done
 
-- **Bloom**: tried, but the sky is darker than the sunlit white surfaces, so a
-  threshold low enough to catch the sky makes the whole scene glow.
 - **Moving the sun** (a time-of-day slider) would mean re-baking: fine
   offline, too slow live.

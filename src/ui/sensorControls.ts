@@ -21,8 +21,8 @@ const DEG = 180 / Math.PI;
  *   slowly, so their listed values creep.
  *
  * The lidar's "rays per scan" takes effect from its next scan. Its latest scan
- * is plotted in the bottom left (see LidarPlot), out to "lidar plot: range";
- * the "lidar" button under it shows and hides it.
+ * is plotted on the left (see LidarPlot), out to "lidar plot: range"; the
+ * "lidar" button at the top left shows and hides it.
  *
  * "reset noise" puts every slider back to its default (rays included) and draws
  * new biases.

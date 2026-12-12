@@ -32,7 +32,8 @@ async function main() {
 
   const view = new View(document.body);
   const baked = await BakedLighting.load(json.id);
-  view.scene.add(buildTrackScene(world, frame, baked));
+  const trackScene = buildTrackScene(world, frame, baked);
+  view.scene.add(trackScene);
   const racingLine = buildRacingLineMesh(world, frame);
   racingLine.visible = false; // shown from the control panel
   view.scene.add(racingLine);
@@ -58,18 +59,21 @@ async function main() {
   for (const b of beamViews) view.scene.add(b.group);
 
   const state: PlaybackState = { timeScale: 1, paused: false };
-  // bottom left: the HUD and the lidar plot, each with a button to show or hide it
+  // down the left: buttons that choose what shows, then under them the live
+  // plots, the lidar plot and the HUD, which scroll together
   const dock = new Dock(document.body);
-  const hud = new Hud(dock.container);
-  dock.add("stats", hud.element);
-  const plots = new PlotPanel(document.body, () => sim.time);
+  const plots = new PlotPanel(dock.container, () => sim.time);
   addEstimatorPlots(plots, bank);
   addLidarPlots(plots, bank, sim);
   addSensorPlots(plots, sim);
-  plots.show = "none";
   const { length, width } = sim.options.car;
   const lidarPlot = new LidarPlot(dock.container, { length, width, mountForward: sim.sensors.lidar.config.mountForward });
-  dock.add("lidar", lidarPlot.element);
+  const hud = new Hud(dock.container);
+  const plotRow = dock.row("plots");
+  for (const name of plots.groupNames) dock.toggle(plotRow, name, () => plots.isShown(name), (v) => plots.setShown(name, v));
+  const panels = dock.row("panels");
+  dock.toggleElement(panels, "lidar", lidarPlot.element);
+  dock.toggleElement(panels, "stats", hud.element);
   const gui = buildControls(
     sim,
     rig,
@@ -79,8 +83,8 @@ async function main() {
       plots.clear();
     },
     racingLine,
+    trackScene.getObjectByName("trees"),
   );
-  gui.add(plots, "show", plots.names).name("plots");
   addEstimatorControls(gui, bank, estimatesView, beamViews);
   addSensorControls(gui, sim.sensors, lidarPlot);
   gui.close();

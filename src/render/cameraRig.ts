@@ -4,8 +4,8 @@ import type { View } from "./view";
 
 export type CameraMode = "chase" | "orbit" | "free";
 
-const CHASE_DISTANCE = 11; // behind the car [m]
-const CHASE_HEIGHT = 3.5; // above it [m]
+const CHASE_DISTANCE = 18; // behind the car [m]
+const CHASE_HEIGHT = 6; // above it [m]
 const HEADING_SMOOTHING = 3; // how quickly the chase camera swings round behind the car [1/s]
 const HEIGHT_SMOOTHING = 4; // how quickly it follows the car up and down [1/s]
 

@@ -32,6 +32,7 @@ import { SUN_FROM } from "../src/render/lighting";
 import { buildPlatformGeometry, platformGrid } from "../src/render/platformMesh";
 import { buildRoadGeometry } from "../src/render/roadMesh";
 import { buildRunoffGeometry } from "../src/render/runoffMesh";
+import { placeTrees, treeFingerprint, treeTriangles } from "../src/render/trees";
 import { RUNOFF_WIDTH } from "../src/sim/ground";
 import { loadTrackFromDisk } from "../src/sim/loadTrackFromDisk";
 import { leftNormal, roadHeightAt } from "../src/sim/track";
@@ -70,7 +71,9 @@ const runoff = buildRunoffGeometry(track, world.ground.runoff, frame);
 const barriers = buildBarrierGeometry(world.barriers, frame);
 const platform = buildPlatformGeometry(world, frame);
 const grid = platformGrid(world);
-const meshes = [road, runoff, barriers, platform.top, platform.sides];
+const trees = placeTrees(world);
+// the trees only block light: nothing is baked onto them
+const meshes = [road, runoff, barriers, platform.top, platform.sides, treeTriangles(trees, frame)];
 
 let triCount = 0;
 for (const g of meshes) triCount += (g.index ? g.index.count : g.getAttribute("position").count) / 3;
@@ -276,7 +279,7 @@ const info: BakedLightingInfo = {
   version: 1,
   track: TRACK,
   sun: SETTINGS.sun,
-  geometryHash: hashPositions([road, runoff, barriers, platform.top].map((g) => g.getAttribute("position").array)),
+  geometryHash: hashPositions([...[road, runoff, barriers, platform.top].map((g) => g.getAttribute("position").array), treeFingerprint(trees)]),
   ribbon,
   terrain,
   barrierVertices: barrierCount,

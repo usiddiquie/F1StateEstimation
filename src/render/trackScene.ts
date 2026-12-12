@@ -8,20 +8,15 @@ import { buildKerbGeometry, buildLineGeometry, kerbMaterial, lineMaterial } from
 import { buildPlatformGeometry } from "./platformMesh";
 import { buildRoadGeometry } from "./roadMesh";
 import { buildRunoffGeometry } from "./runoffMesh";
+import { surfaceMaterial } from "./surfaces";
+import { buildTrees, placeTrees, treeFingerprint } from "./trees";
 
 /**
- * Colours: everything is a slightly different off-white so the surfaces can be
- * told apart once lit. No textures.
- */
-const COLORS = {
-  road: 0xcfcfcb,
-  barrier: 0xfafaf8,
-  ground: 0xf1efe9,
-  platformSides: 0xdedbd3,
-};
-
-/**
- * All static meshes of the track scene: road, run-off, barriers and the platform.
+ * All static meshes of the track scene: road, run-off, barriers, the platform
+ * and the trees on it (a group named "trees", see trees.ts).
+ *
+ * Dark asphalt, a red-brown run-off, silver barriers and grass beyond, each
+ * with a procedural texture (see surfaces.ts).
  *
  * The ground (not the barriers) receives the ground lights (see groundLights.ts).
  *
@@ -33,9 +28,7 @@ export function buildTrackScene(world: World, frame: SceneFrame, baked: BakedLig
 
   const road = new THREE.Mesh(
     buildRoadGeometry(world.track, frame),
-    receiveGroundLights(new THREE.MeshStandardMaterial({
-      color: COLORS.road,
-      roughness: 0.85,
+    receiveGroundLights(surfaceMaterial("asphalt", {
       // drawn as if slightly nearer the camera, an extra guard against the ground
       // (10 cm below) showing through at long range
       polygonOffset: true,
@@ -47,12 +40,10 @@ export function buildTrackScene(world: World, frame: SceneFrame, baked: BakedLig
   baked?.apply(road.material, "ribbon");
   group.add(road);
 
-  // the run-off between road and barriers, in the ground's colour
+  // the run-off between road and barriers
   const runoff = new THREE.Mesh(
     buildRunoffGeometry(world.track, world.ground.runoff, frame),
-    receiveGroundLights(new THREE.MeshStandardMaterial({
-      color: COLORS.ground,
-      roughness: 1,
+    receiveGroundLights(surfaceMaterial("runoff", {
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -74,21 +65,24 @@ export function buildTrackScene(world: World, frame: SceneFrame, baked: BakedLig
 
   const barriers = new THREE.Mesh(
     buildBarrierGeometry(world.barriers, frame),
-    new THREE.MeshStandardMaterial({ color: COLORS.barrier, roughness: 0.7 }),
+    surfaceMaterial("barrier"),
   );
   barriers.receiveShadow = true;
   if (baked?.attachToBarriers(barriers.geometry)) baked.apply(barriers.material, "vertex");
   group.add(barriers);
 
   const platform = buildPlatformGeometry(world, frame);
-  const top = new THREE.Mesh(platform.top, receiveGroundLights(new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 1 })));
+  const top = new THREE.Mesh(platform.top, receiveGroundLights(surfaceMaterial("grass")));
   top.receiveShadow = true;
   baked?.apply(top.material, "terrain");
   group.add(top);
-  const sides = new THREE.Mesh(platform.sides, new THREE.MeshStandardMaterial({ color: COLORS.platformSides, roughness: 1 }));
+  const sides = new THREE.Mesh(platform.sides, surfaceMaterial("soil"));
   sides.receiveShadow = true;
   group.add(sides);
 
-  baked?.check([road.geometry, runoff.geometry, barriers.geometry, top.geometry]);
+  const trees = placeTrees(world);
+  group.add(buildTrees(trees, frame));
+
+  baked?.check([road.geometry, runoff.geometry, barriers.geometry, top.geometry], [treeFingerprint(trees)]);
   return group;
 }

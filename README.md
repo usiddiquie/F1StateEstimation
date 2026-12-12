@@ -85,11 +85,13 @@ road and nothing else. On long straights the walls look the same everywhere, so
 a scan says where the car is across the track but not how far along it: a
 problem the filters will have to live with.
 
-In the browser, the latest lidar scan is plotted in the bottom left, next to
-the HUD, from above in the car's frame (nose up): a dot per returned beam,
-optionally the beams too, with range rings. The "stats" and "lidar" buttons
-under them show and hide each; the Sensors folder of the panel sets how far out
-the plot reaches and whether it draws the beams. There are also live plots (top left): either all six IMU values, or speed and
+In the browser, the left of the screen has buttons at the top that choose what
+shows, and under them the live plots, the latest lidar scan and the HUD, which
+scroll together when they don't fit. The lidar
+scan is seen from above in the car's frame (nose up): a dot per returned beam,
+optionally the beams too, with range rings; the Sensors folder of the panel sets
+how far out it reaches and whether it draws the beams. The live plots come in
+groups, any of which can show at once, such as all six IMU values, or speed and
 distance from the racing line, each as measured against the truth. IMU axes are
 fixed to the car: x forward, y left, z up; the gyroscope's rates about them are
 called roll, pitch and yaw.
@@ -201,7 +203,7 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `scripts/bake-lighting.ts`, `scripts/bake/` | `npm run bake`: traces the static scene's lighting on every core, against a small BVH |
 | `src/render/sky.ts`, `grading.ts` | Sky dome and its reflections on the car; the final colour grade |
 | `src/render/trackScene.ts` | Puts the meshes together with their materials |
-| `src/render/lighting.ts`, `view.ts` | Sun and sky light, the car's shadow, camera, controls, antialiasing |
+| `src/render/lighting.ts`, `view.ts` | Sun and sky light, the car's shadow, camera, controls, antialiasing, bloom |
 | `src/render/carMesh.ts`, `racingLineMesh.ts` | The car (steering, rolling wheels) and the racing line on the road |
 | `src/render/cameraRig.ts` | Chase, orbit and free camera |
 | `src/render/estimatesView.ts` | Each filter's estimate: a dot, its 3σ ellipse, sigma points or particles |

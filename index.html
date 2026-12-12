@@ -7,11 +7,27 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #e8e0d4; }
       canvas { display: block; }
-      .plots {
-        position: fixed; left: 12px; top: 12px; width: 320px; display: flex; flex-direction: column; gap: 6px;
-        /* stops above the dock in the bottom left; scrolls if a group has more charts than fit */
-        max-height: calc(100vh - 30px - var(--dock-height, 0px)); overflow-y: auto;
+      /* down the left: the buttons that choose what shows, then the live plots, the
+         lidar plot and the HUD, which scroll together when they don't fit */
+      .dock {
+        position: fixed; left: 12px; top: 12px; bottom: 12px; display: flex; flex-direction: column;
+        gap: 6px; pointer-events: none;
       }
+      .dock-panels {
+        display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+        flex: 0 1 auto; min-height: 0; overflow-y: auto; pointer-events: auto;
+      }
+      .dock-panels:not(:has(> :not([style*="display: none"]))) { display: none; }
+      .dock-panels > * { flex: none; }
+      .plots { width: 320px; display: flex; flex-direction: column; gap: 6px; }
+      .dock-buttons { display: flex; flex-direction: column; gap: 4px; max-width: 336px; flex: none; }
+      .dock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; pointer-events: auto; }
+      .dock-row span { font: 11px ui-monospace, Menlo, monospace; color: #7a7f85; width: 46px; }
+      .dock-row button {
+        font: 11px ui-monospace, Menlo, monospace; color: #7a7f85; cursor: pointer;
+        background: rgba(255, 255, 255, 0.5); border: 0; border-radius: 4px; padding: 3px 9px;
+      }
+      .dock-row button.on { color: #2b2f33; background: rgba(255, 255, 255, 0.85); font-weight: 600; }
       .chart { background: rgba(255, 255, 255, 0.78); border-radius: 6px; padding: 5px 8px 6px; }
       .chart-head { font: 11px ui-monospace, Menlo, monospace; color: #2b2f33; display: flex; gap: 10px; flex-wrap: wrap; }
       .chart-title { font-weight: 600; margin-right: auto; }
@@ -20,21 +36,12 @@
       .beam-legend span { margin-right: 8px; white-space: nowrap; }
       .beam-legend i { display: inline-block; width: 12px; height: 3px; margin: 0 4px 3px 0; vertical-align: middle; }
       .chart canvas { display: block; width: 100%; height: 50px; margin-top: 3px; }
-      /* bottom left: the HUD and the lidar plot side by side, buttons under them to show or hide each */
-      .dock { position: fixed; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
-      .dock-widgets { display: flex; align-items: flex-end; gap: 6px; }
-      .dock-widgets:not(:has(> :not([style*="display: none"]))) { display: none; }
-      .dock-buttons { display: flex; gap: 4px; }
-      .dock-buttons button {
-        font: 11px ui-monospace, Menlo, monospace; color: #7a7f85; cursor: pointer;
-        background: rgba(255, 255, 255, 0.5); border: 0; border-radius: 4px; padding: 3px 9px;
-      }
-      .dock-buttons button.on { color: #2b2f33; background: rgba(255, 255, 255, 0.85); font-weight: 600; }
-      .lidar-plot { width: 300px; }
-      .lidar-plot canvas { height: 300px; }
+      .lidar-plot { width: 320px; box-sizing: border-box; }
+      .lidar-plot canvas { height: auto; aspect-ratio: 1; }
       .lidar-plot .chart-head:last-child { margin-top: 3px; color: #7a7f85; }
+      /* as wide as the other panels; a line too long for that wraps */
       .hud {
-        margin: 0; padding: 10px 14px;
+        width: 320px; box-sizing: border-box; white-space: pre-wrap; margin: 0; padding: 10px 14px;
         font: 12px/1.45 ui-monospace, Menlo, monospace; color: #2b2f33;
         background: rgba(255, 255, 255, 0.78); border-radius: 6px; pointer-events: none;
       }

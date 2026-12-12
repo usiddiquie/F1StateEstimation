@@ -1,13 +1,14 @@
 import type { StripChart } from "./stripChart";
 
 /**
- * The live plots in the top left: named groups of charts, one group showing at
- * a time (chosen in the panel), or none.
+ * The live plots, at the top of the left column (see Dock): named groups of
+ * charts, each shown or hidden with its button above them. Shown groups are
+ * listed in the order they were added; hidden ones aren't drawn.
  */
 export class PlotPanel {
   readonly element: HTMLElement;
   private readonly groups = new Map<string, StripChart[]>();
-  private shown = "none";
+  private readonly shown = new Set<string>();
   private readonly now: () => number;
 
   /** `now`: the simulated time, for the charts' right-hand edge */
@@ -24,20 +25,23 @@ export class PlotPanel {
       c.element.style.display = "none";
       this.element.appendChild(c.element);
     }
-    if (this.shown === "none") this.show = name;
+    this.element.style.display = "none";
   }
 
-  /** the groups' names, then "none" */
-  get names(): string[] {
-    return [...this.groups.keys(), "none"];
+  /** the groups' names, in the order they were added */
+  get groupNames(): string[] {
+    return [...this.groups.keys()];
   }
 
-  get show(): string {
-    return this.shown;
+  isShown(name: string): boolean {
+    return this.shown.has(name);
   }
-  set show(name: string) {
-    this.shown = name;
-    for (const [n, charts] of this.groups) for (const c of charts) c.element.style.display = n === name ? "" : "none";
+
+  setShown(name: string, show: boolean): void {
+    if (show) this.shown.add(name);
+    else this.shown.delete(name);
+    for (const c of this.groups.get(name) ?? []) c.element.style.display = show ? "" : "none";
+    this.element.style.display = this.shown.size ? "" : "none";
   }
 
   clear(): void {
@@ -45,6 +49,6 @@ export class PlotPanel {
   }
 
   draw(): void {
-    for (const c of this.groups.get(this.shown) ?? []) c.draw(this.now());
+    for (const name of this.shown) for (const c of this.groups.get(name)!) c.draw(this.now());
   }
 }

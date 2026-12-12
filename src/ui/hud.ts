@@ -39,8 +39,8 @@ export class Hud {
     if (last) {
       lines.push(
         "",
-        `last lap: max off line ${last.maxLateralError.toFixed(1)} m, ` +
-          `off road ${(last.offRoadShare * 100).toFixed(0)} %, recoveries ${last.recoveries}`,
+        `last lap  max off line ${last.maxLateralError.toFixed(1)} m`,
+        `          off road ${(last.offRoadShare * 100).toFixed(0)} %, recoveries ${last.recoveries}`,
       );
     }
     if (bank.entries.size) {

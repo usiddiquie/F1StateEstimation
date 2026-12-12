@@ -3,9 +3,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { buildGradingPass } from "./grading";
 import { Lighting } from "./lighting";
-import { buildSkyDome, SKY } from "./sky";
+import { buildSkyDome, HAZE_COLOR } from "./sky";
 
 /**
  * Haze: things fade towards the horizon's colour with distance, so far hills
@@ -14,6 +15,15 @@ import { buildSkyDome, SKY } from "./sky";
  */
 const HAZE_NEAR = 300;
 const HAZE_FAR = 16_000;
+/** overall brightness, applied when tone-mapping: the scene's colours are mostly dark (asphalt, grass) */
+const EXPOSURE = 1.15;
+/**
+ * Bloom: light above THRESHOLD (linear, before exposure) spills softly over its
+ * surroundings. The sky is brighter than that (see SKY.brightness) and sunlit
+ * surfaces are not, even white paint, so the sky glows round the hills and the
+ * car while the ground stays crisp; so do sun glints on the car and barriers.
+ */
+const BLOOM = { threshold: 1.1, strength: 0.08, radius: 0 };
 /** the sky's radius: inside the camera's far plane, outside everything else [m] */
 const SKY_RADIUS = 5000;
 
@@ -23,8 +33,8 @@ const SKY_RADIUS = 5000;
  * Left-drag rotates, right-drag pans, scroll zooms.
  *
  * Rendering goes through an effect composer, which draws the scene into a
- * multisampled (antialiased) buffer, tone-maps it for the screen, then grades
- * its colours a little (see grading.ts). Shadows
+ * multisampled (antialiased) buffer, adds bloom, tone-maps it for the screen,
+ * then grades its colours a little (see grading.ts). Shadows
  * and ambient occlusion of the static scene are baked (see BakedLighting), so
  * none is computed per frame.
  */
@@ -46,10 +56,11 @@ export class View {
     this.renderer.shadowMap.type = THREE.PCFShadowMap; // softened by shadow.radius
     // keeps white surfaces white instead of greying them like filmic curves do
     this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = EXPOSURE;
     container.appendChild(this.renderer.domElement);
 
-    this.scene.background = SKY.horizon;
-    this.scene.fog = new THREE.Fog(SKY.horizon, HAZE_NEAR, HAZE_FAR);
+    this.scene.background = HAZE_COLOR;
+    this.scene.fog = new THREE.Fog(HAZE_COLOR, HAZE_NEAR, HAZE_FAR);
     this.sky = buildSkyDome(SKY_RADIUS);
     this.scene.add(this.sky);
     this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 20_000);
@@ -64,6 +75,8 @@ export class View {
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.setSize(window.innerWidth, window.innerHeight); // a given buffer keeps its own size until told
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    // on the linear light, before tone-mapping
+    this.composer.addPass(buildBloomPass());
     this.composer.addPass(new OutputPass());
     this.composer.addPass(buildGradingPass());
 
@@ -114,4 +127,15 @@ export class View {
       this.composer.render();
     });
   }
+}
+
+/**
+ * Bloom (see BLOOM), at half the resolution the composer gives it: the glow is
+ * soft, so it looks the same, and its blurs cost a quarter as much.
+ */
+function buildBloomPass(): UnrealBloomPass {
+  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
+  const setSize = bloom.setSize.bind(bloom);
+  bloom.setSize = (width, height) => setSize(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2)));
+  return bloom;
 }

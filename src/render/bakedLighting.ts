@@ -84,8 +84,8 @@ export class BakedLighting {
   }
 
   /** Warn if the meshes have changed since the bake. */
-  check(meshes: THREE.BufferGeometry[]): void {
-    const hash = hashPositions(meshes.map((g) => g.getAttribute("position").array));
+  check(meshes: THREE.BufferGeometry[], extra: ArrayLike<number>[] = []): void {
+    const hash = hashPositions([...meshes.map((g) => g.getAttribute("position").array), ...extra]);
     if (hash !== this.info.geometryHash) console.warn("the track meshes have changed since lighting was baked: run npm run bake");
   }
 

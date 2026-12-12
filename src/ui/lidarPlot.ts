@@ -6,7 +6,7 @@ const LABEL = "#7a7f85";
 const CAR = "#2b2f33";
 
 /**
- * The latest lidar scan as a 2D plot in the bottom left (see Dock), seen from
+ * The latest lidar scan as a 2D plot in the left column (see Dock), seen from
  * above in the car's frame: the car in the middle with its nose pointing up,
  * a dot where each beam hit, and optionally the beams themselves as faint lines.
  *

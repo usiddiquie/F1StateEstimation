@@ -1,46 +1,76 @@
 /**
- * The bottom-left corner: widgets side by side (such as the HUD and the lidar
- * plot), with a row of buttons under them that show and hide each one.
+ * The left of the screen: rows of buttons at the top that choose what shows,
+ * then the panels under them, top to bottom (the live plots, the lidar plot,
+ * the HUD).
  *
- * Its height is published as the CSS variable --dock-height, so the live plots
- * in the top left can stop above it whatever is showing.
+ * The panels share one container that stops at the bottom of the screen, so
+ * when they don't fit they scroll together.
  */
 export class Dock {
   readonly element: HTMLElement;
-  private readonly widgets: HTMLElement;
+  private readonly panels: HTMLElement;
   private readonly buttons: HTMLElement;
+  private readonly refreshers: (() => void)[] = [];
 
   constructor(container: HTMLElement) {
     this.element = document.createElement("div");
     this.element.className = "dock";
-    this.widgets = document.createElement("div");
-    this.widgets.className = "dock-widgets";
+    this.panels = document.createElement("div");
+    this.panels.className = "dock-panels";
     this.buttons = document.createElement("div");
     this.buttons.className = "dock-buttons";
-    this.element.append(this.widgets, this.buttons);
+    this.element.append(this.buttons, this.panels);
     container.appendChild(this.element);
-
-    const root = document.documentElement;
-    new ResizeObserver(() => root.style.setProperty("--dock-height", `${this.element.offsetHeight}px`))
-      .observe(this.element);
   }
 
-  /** where widgets put their elements; add each with `add` too, for its button */
+  /** where panels put their elements, top to bottom in the order they're added */
   get container(): HTMLElement {
-    return this.widgets;
+    return this.panels;
   }
 
-  /** Give `element`, already in the container, a button named `name` that shows and hides it. */
-  add(name: string, element: HTMLElement, shown = true): void {
+  /** A new row of buttons, under the others, headed `label`. */
+  row(label: string): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "dock-row";
+    const head = document.createElement("span");
+    head.textContent = label;
+    row.appendChild(head);
+    this.buttons.appendChild(row);
+    return row;
+  }
+
+  /** A button in `row`, named `name`, that shows and hides `element`. */
+  toggleElement(row: HTMLElement, name: string, element: HTMLElement, shown = true): void {
+    this.toggle(row, name, () => element.style.display !== "none", (v) => (element.style.display = v ? "" : "none"));
+    if (!shown) element.style.display = "none";
+    this.refresh();
+  }
+
+  /** A button in `row`, named `name`, that switches something on and off through `get` and `set`. */
+  toggle(row: HTMLElement, name: string, get: () => boolean, set: (on: boolean) => void): void {
+    const button = this.button(row, name);
+    const refresh = () => mark(button, get());
+    button.addEventListener("click", () => {
+      set(!get());
+      refresh();
+    });
+    this.refreshers.push(refresh);
+    refresh();
+  }
+
+  private refresh(): void {
+    for (const r of this.refreshers) r();
+  }
+
+  private button(row: HTMLElement, name: string): HTMLButtonElement {
     const button = document.createElement("button");
     button.textContent = name;
-    const set = (v: boolean) => {
-      element.style.display = v ? "" : "none";
-      button.classList.toggle("on", v);
-      button.setAttribute("aria-pressed", String(v));
-    };
-    button.addEventListener("click", () => set(element.style.display === "none"));
-    set(shown);
-    this.buttons.appendChild(button);
+    row.appendChild(button);
+    return button;
   }
+}
+
+function mark(button: HTMLElement, on: boolean): void {
+  button.classList.toggle("on", on);
+  button.setAttribute("aria-pressed", String(on));
 }

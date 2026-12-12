@@ -20,6 +20,7 @@ export interface PlaybackState {
  *   the same, there are just more or fewer of them per frame.
  * - "racing line" shows or hides the line the controller follows, drawn on
  *   the road.
+ * - "trees" shows or hides the trees, for a faster frame on a slow machine.
  */
 export function buildControls(
   sim: Simulation,
@@ -27,6 +28,7 @@ export function buildControls(
   playback: PlaybackState,
   resetCar: () => void,
   racingLine: THREE.Object3D,
+  trees: THREE.Object3D | undefined,
 ): GUI {
   const gui = new GUI({ title: "Controls" });
   const grip = {
@@ -72,6 +74,7 @@ export function buildControls(
     .name("camera")
     .onChange((m: CameraMode) => rig.setMode(m));
   gui.add(racingLine, "visible").name("racing line");
+  if (trees) gui.add(trees, "visible").name("trees");
 
   return gui;
 }
