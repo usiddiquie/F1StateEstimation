@@ -54,8 +54,8 @@ async function main() {
   const rig = new CameraRig(view);
   rig.setMode("chase");
 
-  const estimatesView = new EstimatesView(frame, bank);
-  const beamViews = ESTIMATOR_KINDS.filter((k) => k.lidar).map((k) => new BeamMatchView(world, frame, bank, k.id));
+  const estimatesView = new EstimatesView(frame, bank, sim);
+  const beamViews = ESTIMATOR_KINDS.filter((k) => k.lidar).map((k) => new BeamMatchView(world, frame, k.id));
   for (const b of beamViews) view.scene.add(b.group);
 
   const state: PlaybackState = { timeScale: 1, paused: false };
@@ -64,7 +64,7 @@ async function main() {
   const dock = new Dock(document.body);
   const plots = new PlotPanel(dock.container, () => sim.time);
   addEstimatorPlots(plots, bank);
-  addLidarPlots(plots, bank, sim);
+  addLidarPlots(plots, bank);
   addSensorPlots(plots, sim);
   const { length, width } = sim.options.car;
   const lidarPlot = new LidarPlot(dock.container, { length, width, mountForward: sim.sensors.lidar.config.mountForward });
@@ -115,10 +115,12 @@ async function main() {
     view.lighting.follow(carMesh.group.position);
     if (baked) carMesh.setSunlight(sunOnCar());
     rig.update(carMesh.group.position, sim.car.yaw, dt);
-    estimatesView.update();
+    // what the screen is shown of the filters this frame
+    const snapshots = bank.snapshots();
+    estimatesView.update(snapshots);
     estimatesView.render(view.renderer);
-    for (const b of beamViews) b.update();
-    hud.update(sim, bank, state.timeScale, state.paused);
+    for (const b of beamViews) b.update(snapshots);
+    hud.update(sim, snapshots, state.timeScale, state.paused);
     plots.draw();
     lidarPlot.update(sim.sensors.latest.lidar);
   });

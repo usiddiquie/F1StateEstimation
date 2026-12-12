@@ -1,10 +1,10 @@
 import * as THREE from "three";
-import { STATE } from "../estimation/estimator";
-import type { BankEntry, FilterBank } from "../estimation/filterBank";
+import { STATE, STATE_SIZE } from "../estimation/estimator";
+import { estimatorKind } from "../estimation/filterBank";
+import type { FilterFeed, FilterSnapshot, Pose } from "../estimation/snapshot";
+import type { Simulation } from "../sim/simulation";
 import type { SceneFrame } from "./frame";
 import { GroundLight, groundLightMap, lightSpotMaterial } from "./groundLights";
-
-type Pose = { x: number; y: number; heading: number };
 
 const SEGMENTS = 64;
 /** radius of the dot at the estimated position [m] */
@@ -66,18 +66,19 @@ export class EstimatesView {
   readonly group = new THREE.Group();
   private readonly views = new Map<string, FilterView>();
   private readonly frame: SceneFrame;
-  private readonly bank: FilterBank;
+  private readonly sim: Simulation;
   private flags = { markers: true, uncertainty: true, sigmaPoints: true, particles: true };
   /** how many times the errors and uncertainty are drawn larger than they are */
   magnify = 100;
   /** time constant of the display averaging [s]; 0 for none */
   smoothing = 0.5;
 
-  constructor(frame: SceneFrame, bank: FilterBank) {
+  /** `sim`: where the car really is now, which the drawings are placed round */
+  constructor(frame: SceneFrame, feed: FilterFeed, sim: Simulation) {
     this.frame = frame;
-    this.bank = bank;
+    this.sim = sim;
     groundLightMap.scene.add(this.group);
-    bank.onReset(() => {
+    feed.onReset(() => {
       for (const v of this.views.values()) v.restart();
     });
   }
@@ -92,38 +93,38 @@ export class EstimatesView {
   set showParticles(v: boolean) { this.flags.particles = v; }
 
   /**
-   * Move everything to the filters' current estimates. Call once a frame.
+   * Move everything to the filters' latest estimates, given a snapshot of
+   * each running filter. Call once a frame.
    *
-   * Asks each filter directly rather than using the bank's 20 Hz comparisons,
-   * and takes its error against the true pose at the filter's last step (the
+   * Uses each filter's latest estimate rather than the 20 Hz comparisons, and
+   * takes its error against the true pose at the filter's last step (the
    * frame is drawn up to 10 ms later, when the car has moved on by up to
    * 0.8 m: magnified, that would be tens of metres of error that isn't there).
    */
-  update(): void {
-    const now = this.bank.truth();
-    const then = this.bank.poseAtLastStep;
+  update(snapshots: ReadonlyMap<string, FilterSnapshot>): void {
+    const { car } = this.sim;
+    const now = { t: this.sim.time, x: car.x, y: car.y, heading: car.yaw };
     const spots = new Bounds();
     for (const [id, view] of this.views) {
-      const entry = this.bank.entries.get(id);
-      view.root.visible = entry !== undefined;
-      view.setVisible(entry !== undefined && this.flags.uncertainty, entry !== undefined && this.flags.markers);
-      if (!entry) continue;
-      const est = entry.estimator.estimate();
+      const shot = snapshots.get(id);
+      view.root.visible = shot !== undefined;
+      view.setVisible(shot !== undefined && this.flags.uncertainty, shot !== undefined && this.flags.markers);
+      if (!shot) continue;
+      const { estimate: est, truthAtStep: then } = shot;
       const e = view.smoother.step(carFrameError(est.mean, est.covariance, then), now.t, this.smoothing);
       const at = view.place(now, e, this.magnify);
-      const f = entry.estimator as Partial<HasSigmaPoints & HasParticles>;
-      if (this.flags.sigmaPoints && typeof f.sigmaPoints === "function") {
-        view.placeSigmaPoints(f.sigmaPoints(), now, then, this.magnify, this.smoothing, spots);
+      if (this.flags.sigmaPoints && shot.sigmaPoints) {
+        view.placeSigmaPoints(shot.sigmaPoints, now, then, this.magnify, this.smoothing, spots);
       } else {
         view.hideSigmaPoints();
       }
-      if (this.flags.particles && typeof f.particle === "function" && f.count !== undefined) {
-        view.placeParticles(f as HasParticles, est.mean, at, now, then, this.magnify, spots);
+      if (this.flags.particles && shot.particles) {
+        view.placeParticles(shot.particles, est.mean, at, now, then, this.magnify, spots);
       } else {
         view.hideParticles();
       }
     }
-    for (const [id, entry] of this.bank.entries) if (!this.views.has(id)) this.viewFor(id, entry);
+    for (const id of snapshots.keys()) if (!this.views.has(id)) this.viewFor(id);
     groundLightMap.frame(spots.x0, spots.y0, spots.x1, spots.y1);
   }
 
@@ -132,10 +133,10 @@ export class EstimatesView {
     groundLightMap.render(renderer);
   }
 
-  private viewFor(id: string, entry: BankEntry): FilterView {
+  private viewFor(id: string): FilterView {
     let v = this.views.get(id);
     if (!v) {
-      v = new FilterView(entry.kind.color, this.frame);
+      v = new FilterView(estimatorKind(id).color, this.frame);
       this.views.set(id, v);
       this.group.add(v.root);
     }
@@ -157,17 +158,6 @@ class Bounds {
     this.x1 = Math.max(this.x1, x + r);
     this.y1 = Math.max(this.y1, y + r);
   }
-}
-
-/** A filter that works with sigma points (the UKF). */
-interface HasSigmaPoints {
-  sigmaPoints(): number[][];
-}
-
-/** A filter that works with particles (the particle filter). */
-interface HasParticles {
-  readonly count: number;
-  particle(i: number): ArrayLike<number>;
 }
 
 /** A filter's error and position covariance, in the true car's frame. */
@@ -324,16 +314,16 @@ class FilterView {
    * the cloud's `mean`, turned into the car's frame at the filter's time
    * (`then`) and back out with the car now, k times larger. Unaveraged.
    */
-  placeParticles(f: HasParticles, mean: readonly number[], at: { x: number; y: number }, now: Pose, then: Pose, k: number, spots: Bounds): void {
-    const n = f.count;
+  placeParticles(states: Float64Array, mean: readonly number[], at: { x: number; y: number }, now: Pose, then: Pose, k: number, spots: Bounds): void {
+    const n = states.length / STATE_SIZE;
     const dots = (this.particleDots = this.spots(this.particleDots, n, PARTICLE_LOOK));
     // turn by the heading change from then to now: into then's car frame, out of now's
     const turn = now.heading - then.heading;
     const c = Math.cos(turn), s = Math.sin(turn);
     const m = new THREE.Matrix4();
     for (let i = 0; i < n; i++) {
-      const p = f.particle(i);
-      const dx = p[STATE.x] - mean[STATE.x], dy = p[STATE.y] - mean[STATE.y];
+      const o = i * STATE_SIZE;
+      const dx = states[o + STATE.x] - mean[STATE.x], dy = states[o + STATE.y] - mean[STATE.y];
       const x = at.x + k * (c * dx - s * dy);
       const y = at.y + k * (s * dx + c * dy);
       dots.setMatrixAt(i, this.spotMatrix(m, x, y, PARTICLE_RADIUS));

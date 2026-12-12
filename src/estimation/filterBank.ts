@@ -9,6 +9,8 @@ import { diag } from "./linalg";
 import { toMeasurement } from "./measurements";
 import { RearSlip, slideErrorSigma } from "./models/motion";
 import { compare, ErrorStats, type ErrorSample, type Truth } from "./metrics";
+import { isLidarMatching } from "./lidarUpdate";
+import type { FilterFeed, FilterSnapshot, LidarUpdateEvent, Pose } from "./snapshot";
 
 /** A kind of filter the bank can run. */
 export interface EstimatorKind {
@@ -28,6 +30,13 @@ export const ESTIMATOR_KINDS: EstimatorKind[] = [
   { id: "ukf", name: "UKF", color: "#c2549d", lidar: true, create: (ctx) => new Ukf(ctx) },
   { id: "pf", name: "particle filter", color: "#3d7fd9", lidar: true, create: (ctx) => new ParticleFilter(ctx) },
 ];
+
+/** The kind of filter called `id`. */
+export function estimatorKind(id: string): EstimatorKind {
+  const kind = ESTIMATOR_KINDS.find((k) => k.id === id);
+  if (!kind) throw new Error(`no filter called ${id}`);
+  return kind;
+}
 
 /**
  * How well the car's starting pose is known: about as well as a GPS fix on the
@@ -66,20 +75,20 @@ export interface BankEntry {
  * starting uncertainty) and compares their estimates with the true state.
  *
  * Whenever the car is moved, every filter starts again.
+ *
+ * The screen sees the filters only through `snapshots` and the events (see
+ * FilterFeed); the tests and the lap runner may look at `entries` directly.
  */
-export class FilterBank {
+export class FilterBank implements FilterFeed {
   readonly entries = new Map<string, BankEntry>();
   readonly start: StartUncertainty;
   private readonly sim: Simulation;
   private readonly random: Random;
-  /**
-   * The true pose when the filters last stepped (their last IMU sample). The
-   * screen is drawn up to 10 ms later, when the car has moved on by up to
-   * 0.8 m: to see a filter's error, compare its estimate with this.
-   */
-  poseAtLastStep = { x: 0, y: 0, heading: 0 };
+  /** the true pose when the filters last stepped (their last IMU sample) */
+  private poseAtLastStep: Pose = { x: 0, y: 0, heading: 0 };
   private readonly slip: RearSlip;
   private readonly sampleListeners: ((id: string, e: ErrorSample) => void)[] = [];
+  private readonly lidarListeners: ((e: LidarUpdateEvent) => void)[] = [];
   private readonly resetListeners: (() => void)[] = [];
   private nextSample = 0;
 
@@ -97,6 +106,7 @@ export class FilterBank {
         else if (m.kind === "wheelSpeeds") f.onWheelSpeeds(m.m);
         else f.onLidar(m.m);
       }
+      if (m.kind === "lidar") this.reportLidar();
       if (e.kind === "imu") this.poseAtLastStep = { x: this.sim.car.x, y: this.sim.car.y, heading: this.sim.car.yaw };
       if (e.kind === "imu" && e.reading.t >= this.nextSample - 1e-9) {
         this.nextSample = e.reading.t + 1 / SAMPLE_RATE;
@@ -113,11 +123,14 @@ export class FilterBank {
       return;
     }
     if (this.entries.has(id)) return;
-    const kind = ESTIMATOR_KINDS.find((k) => k.id === id);
-    if (!kind) throw new Error(`no filter called ${id}`);
+    const kind = estimatorKind(id);
     const estimator = kind.create(this.context());
     estimator.reset(this.initialGuess());
     this.entries.set(id, { kind, estimator, latest: null, error: null, stats: new ErrorStats() });
+  }
+
+  isRunning(id: string): boolean {
+    return this.entries.has(id);
   }
 
   /** Every filter starts again from a fresh guess at where the car is now. */
@@ -138,9 +151,32 @@ export class FilterBank {
     this.sampleListeners.push(listener);
   }
 
+  /** Call `listener` each time a filter that uses the lidar has taken in a scan. */
+  onLidarUpdate(listener: (e: LidarUpdateEvent) => void): void {
+    this.lidarListeners.push(listener);
+  }
+
   /** Call `listener` whenever the filters start again. */
   onReset(listener: () => void): void {
     this.resetListeners.push(listener);
+  }
+
+  /** A snapshot of each running filter: what the screen is shown of it (see FilterSnapshot). */
+  snapshots(): Map<string, FilterSnapshot> {
+    const out = new Map<string, FilterSnapshot>();
+    for (const [id, entry] of this.entries) {
+      const f = entry.estimator;
+      out.set(id, {
+        id,
+        estimate: f.estimate(),
+        truthAtStep: { ...this.poseAtLastStep },
+        error: entry.error,
+        sigmaPoints: f instanceof Ukf ? f.sigmaPoints() : undefined,
+        particles: f instanceof ParticleFilter ? f.particleStates() : undefined,
+        lidar: isLidarMatching(f) ? f.lastUpdate : undefined,
+      });
+    }
+    return out;
   }
 
   /** Each filter's statistics since the last call, which starts them afresh. */
@@ -209,6 +245,17 @@ export class FilterBank {
       mean,
       covariance: diag([v(position), v(position), v(heading), v(biasSigma), v(scaleSigma), v(slideErrorSigma(0.5))]),
     };
+  }
+
+  /** Tell the listeners what each filter that uses the lidar made of the scan just in. */
+  private reportLidar(): void {
+    for (const [id, entry] of this.entries) {
+      const f = entry.estimator;
+      if (!isLidarMatching(f) || !f.lastUpdate) continue;
+      const event: LidarUpdateEvent = { id, report: f.lastUpdate };
+      if (f instanceof ParticleFilter) event.resample = f.lastResample;
+      for (const l of this.lidarListeners) l(event);
+    }
   }
 
   private judge(): void {

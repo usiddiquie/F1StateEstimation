@@ -1,4 +1,5 @@
-import type { FilterBank } from "../estimation/filterBank";
+import { estimatorKind } from "../estimation/filterBank";
+import type { FilterSnapshot } from "../estimation/snapshot";
 import type { Simulation } from "../sim/simulation";
 
 /** Formats seconds as m:ss.sss. */
@@ -20,7 +21,7 @@ export class Hud {
     container.appendChild(this.element);
   }
 
-  update(sim: Simulation, bank: FilterBank, timeScale: number, paused: boolean): void {
+  update(sim: Simulation, snapshots: ReadonlyMap<string, FilterSnapshot>, timeScale: number, paused: boolean): void {
     const d = sim.diagnostics;
     const kmh = (v: number) => (v * 3.6).toFixed(0).padStart(3);
     const laps = sim.laps;
@@ -43,11 +44,11 @@ export class Hud {
         `          off road ${(last.offRoadShare * 100).toFixed(0)} %, recoveries ${last.recoveries}`,
       );
     }
-    if (bank.entries.size) {
+    if (snapshots.size) {
       lines.push("", "estimate errors     position  heading");
-      for (const entry of bank.entries.values()) {
-        const e = entry.error;
-        lines.push(`${entry.kind.name.padEnd(18)} ${e ? e.position.toFixed(1).padStart(7) : "      –"} m ` +
+      for (const shot of snapshots.values()) {
+        const e = shot.error;
+        lines.push(`${estimatorKind(shot.id).name.padEnd(18)} ${e ? e.position.toFixed(1).padStart(7) : "      –"} m ` +
           `${e ? ((e.heading * 180) / Math.PI).toFixed(1).padStart(6) : "     –"}°`);
       }
     }

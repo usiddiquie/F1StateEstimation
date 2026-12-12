@@ -5,7 +5,7 @@ import {
   chooseBeams, DEFAULT_LIDAR_UPDATE_OPTIONS, type BeamMatch, type LidarMatching, type LidarUpdateOptions,
   type LidarUpdateReport,
 } from "./lidarUpdate";
-import { squareRoot, type Matrix, type Vector } from "./linalg";
+import { squareRoot, type Matrix } from "./linalg";
 import type { ImuMeasurement, LidarMeasurement, WheelSpeedMeasurement } from "./measurements";
 import { BeamSubset } from "./models/lidar";
 import {
@@ -126,9 +126,9 @@ export class ParticleFilter implements LidarMatching {
     return this.options.particles;
   }
 
-  /** Particle i's state (a copy). */
-  particle(i: number): Vector {
-    return Array.from(this.states.subarray(i * STATE_SIZE, (i + 1) * STATE_SIZE));
+  /** Every particle's state, STATE_SIZE numbers each, one after another (a copy). */
+  particleStates(): Float64Array {
+    return this.states.slice();
   }
 
   /** Particle i's weight (they add up to 1). */

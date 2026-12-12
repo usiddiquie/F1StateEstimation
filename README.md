@@ -195,7 +195,7 @@ than real time. **`src/render`** turns that model into meshes and draws them.
 | `src/sim/sensors/` | IMU, wheel speed and lidar models, and `SensorSuite`, which samples them |
 | `src/sim/random.ts` | Seeded random numbers for sensor noise |
 | `src/sim/simulation.ts` | Steps car, controller and sensors, times laps, keeps per-lap stats |
-| `src/estimation/` | The filters and what they share: measurement types, `Estimator`, motion model, `FilterBank`, metrics |
+| `src/estimation/` | The filters and what they share: measurement types, `Estimator`, motion model, `FilterBank`, metrics; `snapshot.ts`: the plain-data snapshots and events the screen is shown of the filters |
 | `scripts/run-laps.ts` | `npm run laps`: the simulation without graphics, with each filter's errors per lap |
 | `src/render/frame.ts` | Converts simulation coordinates to three.js coordinates |
 | `src/render/roadMesh.ts`, `barrierMesh.ts`, `platformMesh.ts`, `markingsMesh.ts` | Mesh builders (markings: kerbs, edge lines, start line) |

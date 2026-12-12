@@ -1,5 +1,6 @@
 import type GUI from "lil-gui";
-import { ESTIMATOR_KINDS, type FilterBank } from "../estimation/filterBank";
+import { ESTIMATOR_KINDS } from "../estimation/filterBank";
+import type { FilterFeed } from "../estimation/snapshot";
 import { SURPRISE_COLORS, type BeamMatchView } from "../render/beamMatchView";
 import type { EstimatesView } from "../render/estimatesView";
 
@@ -25,11 +26,11 @@ function beamLegend(): HTMLElement {
  * theirs is drawn. Turning a filter on starts it from a fresh guess at where
  * the car is now.
  */
-export function addEstimatorControls(gui: GUI, bank: FilterBank, view: EstimatesView, beamViews: BeamMatchView[]): GUI {
+export function addEstimatorControls(gui: GUI, feed: FilterFeed, view: EstimatesView, beamViews: BeamMatchView[]): GUI {
   const folder = gui.addFolder("Estimation");
   for (const kind of ESTIMATOR_KINDS) {
-    const on = { value: bank.entries.has(kind.id) };
-    folder.add(on, "value").name(kind.name).onChange((v: boolean) => bank.enable(kind.id, v));
+    const on = { value: feed.isRunning(kind.id) };
+    folder.add(on, "value").name(kind.name).onChange((v: boolean) => feed.enable(kind.id, v));
   }
   folder.add(view, "showMarkers").name("show estimated positions");
   folder.add(view, "showUncertainty").name("show uncertainty");
@@ -52,6 +53,6 @@ export function addEstimatorControls(gui: GUI, bank: FilterBank, view: Estimates
     folder.add(b, "show").name(`show beams the ${name} used`).onChange(showLegend).domElement.after(legend);
   }
   showLegend();
-  folder.add({ restart: () => bank.reset() }, "restart").name("restart filters here");
+  folder.add({ restart: () => feed.reset() }, "restart").name("restart filters here");
   return folder;
 }

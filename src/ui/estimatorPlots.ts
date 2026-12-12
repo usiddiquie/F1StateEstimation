@@ -1,7 +1,5 @@
-import { ESTIMATOR_KINDS, type FilterBank } from "../estimation/filterBank";
-import { isLidarMatching } from "../estimation/lidarUpdate";
-import type { Simulation } from "../sim/simulation";
-import { ParticleFilter } from "../estimation/particleFilter";
+import { ESTIMATOR_KINDS } from "../estimation/filterBank";
+import type { FilterFeed } from "../estimation/snapshot";
 import type { PlotPanel } from "./plotPanel";
 import { StripChart, type SeriesStyle } from "./stripChart";
 
@@ -27,7 +25,7 @@ const TRUTH = "#2b2f33";
  * - slide error: the same for how far off the motion model's sideways speed
  *   is: near zero on the straights, large at the tyres' limit.
  */
-export function addEstimatorPlots(panel: PlotPanel, bank: FilterBank): void {
+export function addEstimatorPlots(panel: PlotPanel, feed: FilterFeed): void {
   // per filter kind: a band, then a line (only the running ones get data)
   const perKind = (extra: SeriesStyle[] = []) => [
     ...ESTIMATOR_KINDS.flatMap((k): SeriesStyle[] => [
@@ -48,7 +46,7 @@ export function addEstimatorPlots(panel: PlotPanel, bank: FilterBank): void {
   panel.addGroup("estimation", charts);
   const truthIndex = ESTIMATOR_KINDS.length * 2;
 
-  bank.onSample((id, e) => {
+  feed.onSample((id, e) => {
     const k = ESTIMATOR_KINDS.findIndex((kind) => kind.id === id);
     const band = 2 * k, line = band + 1;
     const both = (c: StripChart, v: number, sigma: number) => {
@@ -73,7 +71,7 @@ export function addEstimatorPlots(panel: PlotPanel, bank: FilterBank): void {
       slide.push(truthIndex, e.t, e.slideError.truth);
     }
   });
-  bank.onReset(() => {
+  feed.onReset(() => {
     for (const c of charts) c.clear();
   });
 }
@@ -95,7 +93,7 @@ export function addEstimatorPlots(panel: PlotPanel, bank: FilterBank): void {
  *   different ones survive resampling, and in how many stages it took the
  *   scan in (more when the scan surprised it).
  */
-export function addLidarPlots(panel: PlotPanel, bank: FilterBank, sim: Simulation): void {
+export function addLidarPlots(panel: PlotPanel, feed: FilterFeed): void {
   for (const kind of ESTIMATOR_KINDS.filter((k) => k.lidar)) {
     const color = kind.color;
     const window = 30;
@@ -115,12 +113,9 @@ export function addLidarPlots(panel: PlotPanel, bank: FilterBank, sim: Simulatio
     ], window) : null;
     panel.addGroup(`${kind.name} lidar`, particles ? [surprise, beams, particles] : [surprise, beams]);
 
-    // the bank subscribed to the sensors first, so the update has run by now
-    sim.sensors.subscribe((e) => {
-      if (e.kind !== "lidar") return;
-      const f = bank.entries.get(kind.id)?.estimator;
-      if (!f || !isLidarMatching(f) || !f.lastUpdate) return;
-      const r = f.lastUpdate;
+    feed.onLidarUpdate((e) => {
+      if (e.id !== kind.id) return;
+      const r = e.report;
       if (r.used.length) {
         const z = r.used.map((u) => u.normalized);
         surprise.push(0, r.t, Math.sqrt(z.reduce((a, v) => a + v * v, 0) / z.length));
@@ -129,13 +124,13 @@ export function addLidarPlots(panel: PlotPanel, bank: FilterBank, sim: Simulatio
       beams.push(0, r.t, r.used.length);
       beams.push(1, r.t, r.rejected.length);
       beams.push(2, r.t, r.inflations * 10);
-      if (particles && f instanceof ParticleFilter && f.lastResample) {
-        particles.push(0, r.t, f.lastResample.effective);
-        particles.push(1, r.t, f.lastResample.unique);
+      if (particles && e.resample) {
+        particles.push(0, r.t, e.resample.effective);
+        particles.push(1, r.t, e.resample.unique);
         particles.push(2, r.t, (r.stages ?? 0) * 50);
       }
     });
-    bank.onReset(() => {
+    feed.onReset(() => {
       surprise.clear();
       beams.clear();
       particles?.clear();

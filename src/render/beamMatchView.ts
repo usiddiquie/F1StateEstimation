@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import type { FilterBank } from "../estimation/filterBank";
-import { isLidarMatching, type BeamMatch } from "../estimation/lidarUpdate";
+import type { BeamMatch } from "../estimation/lidarUpdate";
+import type { FilterSnapshot } from "../estimation/snapshot";
 import { MAX_LIDAR_BEAMS } from "../sim/sensors/lidar";
 import type { World } from "../sim/world";
 import type { SceneFrame } from "./frame";
@@ -54,15 +54,13 @@ export class BeamMatchView {
   private readonly ticks: Fan;
   private readonly world: World;
   private readonly frame: SceneFrame;
-  private readonly bank: FilterBank;
   /** which filter's beams */
   readonly filterId: string;
   private shown: { t: number; magnify: number } = { t: -1, magnify: 1 };
 
-  constructor(world: World, frame: SceneFrame, bank: FilterBank, filterId: string) {
+  constructor(world: World, frame: SceneFrame, filterId: string) {
     this.world = world;
     this.frame = frame;
-    this.bank = bank;
     this.filterId = filterId;
     this.beams = new Fan(BEAM_WIDTH);
     this.ticks = new Fan(TICK_WIDTH);
@@ -77,9 +75,8 @@ export class BeamMatchView {
     this.group.visible = v;
   }
 
-  update(): void {
-    const f = this.bank.entries.get(this.filterId)?.estimator;
-    const r = f && isLidarMatching(f) ? f.lastUpdate : null;
+  update(snapshots: ReadonlyMap<string, FilterSnapshot>): void {
+    const r = snapshots.get(this.filterId)?.lidar ?? null;
     if (!r) {
       this.beams.count = this.ticks.count = 0;
       for (const f of [this.beams, this.ticks]) f.flush(this.frame);
