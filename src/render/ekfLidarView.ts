@@ -64,6 +64,7 @@ export class EkfLidarView {
     this.beams = new Fan(BEAM_WIDTH);
     this.ticks = new Fan(TICK_WIDTH);
     this.group.add(this.beams.lines, this.ticks.lines);
+    this.group.userData.noAmbientOcclusion = true;
     this.group.visible = false;
   }
 

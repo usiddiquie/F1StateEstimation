@@ -139,7 +139,11 @@ filter's own probability of the car being there, ringed at 3σ (where it is 99%
 sure the car is). The EKF's errors are millimetres, smaller than a tyre, so
 "magnify errors" (×10, ×100) draws the ghost, trail and patch that many times
 further from the true car and the patch that many times larger: if the true
-car sits inside the patch, the filter is honest at any zoom.
+car sits inside the patch, the filter is honest at any zoom. Magnified, the
+small jump at every lidar scan becomes a blur, so "display smoothing" averages
+what is drawn over about half a second. It averages the error and covariance
+in the true car's frame, so the drawing stays on the car at any speed; the
+plots always show the raw estimates.
 The "estimation" plots show each filter's errors inside a shaded band of ±3σ of
 its own uncertainty (an honest filter keeps its line inside its band), and its
 bias and slide estimates against the truth. For the EKF, "show beams the EKF

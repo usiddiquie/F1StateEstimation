@@ -40,6 +40,8 @@ export function addEstimatorControls(gui: GUI, bank: FilterBank, view: Estimates
       view.magnify = k;
       ekfLidar.magnify = k;
     });
+  // only what is drawn: the plots always show the filters' raw estimates
+  folder.add(view, "smoothing", 0, 2, 0.1).name("display smoothing s");
   const beams = folder.add(ekfLidar, "show").name("show beams the EKF used");
   const legend = beamLegend();
   beams.domElement.after(legend);

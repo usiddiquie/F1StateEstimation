@@ -43,7 +43,7 @@ export class View {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.ao = new GTAOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
+    this.ao = new OverlayAwareGTAOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
     this.ao.blendIntensity = 0.8;
     this.composer.addPass(this.ao);
     this.composer.addPass(new OutputPass());
@@ -95,6 +95,28 @@ export class View {
       if (this.controls.enabled) this.controls.update();
       this.updateForDistance();
       this.composer.render();
+    });
+  }
+}
+
+/**
+ * Ambient occlusion that leaves out overlays (estimates, beams): anything
+ * inside an object with `userData.noAmbientOcclusion`. GTAO only skips plain
+ * lines and points by itself, so a translucent patch on the ground got a dark
+ * halo, as if it were a solid slab.
+ */
+class OverlayAwareGTAOPass extends GTAOPass {
+  _overrideVisibility(): void {
+    // @ts-expect-error: not in three's type declarations, but GTAOPass calls it
+    // before drawing the depth and normals it shades from
+    super._overrideVisibility();
+    // @ts-expect-error: as above, restored by _restoreVisibility
+    const cache = this._visibilityCache as THREE.Object3D[];
+    this.scene.traverse((o) => {
+      if (o.visible && (o.userData.noAmbientOcclusion || (o as { isLineSegments2?: boolean }).isLineSegments2)) {
+        o.visible = false;
+        cache.push(o);
+      }
     });
   }
 }
