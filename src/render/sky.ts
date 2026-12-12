@@ -4,10 +4,10 @@ import * as THREE from "three";
 export const SKY = {
   /** what the ground reflects up: the off-white of the scene */
   ground: new THREE.Color(0xd8d4cb),
-  /** a pale band along the horizon, the same as the page's background */
-  horizon: new THREE.Color(0xdde2e8),
-  /** straight up: a soft blue */
-  zenith: new THREE.Color(0x9db4cf),
+  /** a pale, warm haze along the horizon, the same as the page's background */
+  horizon: new THREE.Color(0xe8e0d4),
+  /** straight up: a soft, slightly greyed blue */
+  zenith: new THREE.Color(0x93adc8),
 };
 
 /**

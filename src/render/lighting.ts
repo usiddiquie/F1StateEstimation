@@ -26,11 +26,13 @@ export class Lighting {
   readonly sky: THREE.HemisphereLight;
 
   constructor(scene: THREE.Scene) {
-    // white from above, warm grey bounce from below
-    this.sky = new THREE.HemisphereLight(0xffffff, 0xc9c3b8, 0.9);
+    // a bright, nearly neutral sky from above (a touch cooler than the sun, so shade
+    // still reads as shade), a muted green bounce off the grass from below
+    this.sky = new THREE.HemisphereLight(0xf4f1ec, 0xa3a890, 1.4);
     scene.add(this.sky);
 
-    this.sun = new THREE.DirectionalLight(0xffffff, 2.4);
+    // a late-afternoon gold; a little stronger to make up for the brightness the warmer colour loses
+    this.sun = new THREE.DirectionalLight(0xffe6c4, 3.0);
     this.sun.castShadow = true;
     const shadow = this.sun.shadow;
     shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
