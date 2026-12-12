@@ -5,6 +5,17 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { Lighting } from "./lighting";
+import { buildSkyDome, SKY } from "./sky";
+
+/**
+ * Haze: things fade towards the horizon's colour with distance, so far hills
+ * recede. Linear from HAZE_NEAR to HAZE_FAR [m], but the furthest anything is
+ * drawn is about 8 km, so it never gets more than about half way.
+ */
+const HAZE_NEAR = 300;
+const HAZE_FAR = 16_000;
+/** the sky's radius: inside the camera's far plane, outside everything else [m] */
+const SKY_RADIUS = 5000;
 
 /**
  * Renderer, camera, orbit controls, lighting and post-processing.
@@ -21,6 +32,7 @@ export class View {
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
   readonly lighting: Lighting;
+  private readonly sky: THREE.Mesh;
   private readonly composer: EffectComposer;
   private readonly ao: GTAOPass;
 
@@ -34,7 +46,11 @@ export class View {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     container.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(0xdde2e8);
+    this.scene.background = SKY.horizon;
+    this.scene.fog = new THREE.Fog(SKY.horizon, HAZE_NEAR, HAZE_FAR);
+    this.sky = buildSkyDome(SKY_RADIUS);
+    this.sky.userData.noAmbientOcclusion = true;
+    this.scene.add(this.sky);
     this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 20_000);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -78,6 +94,7 @@ export class View {
     this.camera.near = THREE.MathUtils.clamp(distance * 0.01, 0.1, 50);
     this.camera.far = distance + 6000;
     this.camera.updateProjectionMatrix();
+    this.sky.position.copy(this.camera.position);
     // the occlusion radius is in metres: about a metre close up, wider from afar
     this.ao.updateGtaoMaterial({ radius: THREE.MathUtils.clamp(distance * 0.02, 0.8, 30) });
   }
