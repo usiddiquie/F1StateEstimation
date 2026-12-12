@@ -99,10 +99,15 @@ export class BakedLighting {
     return true;
   }
 
-  /** Make `material` use the baked lighting found at `source`. */
+  /** Make `material` use the baked lighting found at `source` (on top of any patch it already has). */
   apply(material: THREE.MeshStandardMaterial, source: BakedSource): void {
-    material.onBeforeCompile = (shader) => {
+    const previous = material.onBeforeCompile;
+    const key = material.customProgramCacheKey.bind(material);
+    material.onBeforeCompile = (shader, renderer) => {
+      previous.call(material, shader, renderer);
       Object.assign(shader.uniforms, this.uniforms);
+      // a ribbon attribute may already be declared by the earlier patch
+      shader.vertexShader = shader.vertexShader.replace(/^attribute vec2 ribbon;$/m, "");
       const attribute = source === "vertex" ? "attribute vec2 baked;" : "attribute vec2 ribbon;";
       const coord = { ribbon: "ribbon", terrain: "ribbon", vertex: "baked" }[source];
       shader.vertexShader = shader.vertexShader
@@ -113,7 +118,7 @@ export class BakedLighting {
         .replace("#include <lights_fragment_begin>", `vec2 bakedLight = ${LOOKUP[source]};\n${sunTimes("bakedLight.x")}`)
         .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= bakedLight.y;");
     };
-    material.customProgramCacheKey = () => `baked-${source}`;
+    material.customProgramCacheKey = () => `${key()}-baked-${source}`;
   }
 
   /** How much sun reaches the road or run-off at (s, lat), 0 to 1. */

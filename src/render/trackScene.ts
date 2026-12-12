@@ -3,6 +3,7 @@ import type { World } from "../sim/world";
 import { buildBarrierGeometry } from "./barrierMesh";
 import type { BakedLighting } from "./bakedLighting";
 import type { SceneFrame } from "./frame";
+import { buildKerbGeometry, buildLineGeometry, kerbMaterial, lineMaterial } from "./markingsMesh";
 import { buildPlatformGeometry } from "./platformMesh";
 import { buildRoadGeometry } from "./roadMesh";
 import { buildRunoffGeometry } from "./runoffMesh";
@@ -57,6 +58,16 @@ export function buildTrackScene(world: World, frame: SceneFrame, baked: BakedLig
   runoff.receiveShadow = true;
   baked?.apply(runoff.material, "ribbon");
   group.add(runoff);
+
+  // painted lines on the road and kerbs on the run-off, lit like what they lie on
+  for (const mesh of [
+    new THREE.Mesh(buildLineGeometry(world.track, frame), lineMaterial()),
+    new THREE.Mesh(buildKerbGeometry(world.track, world.ground.runoff, frame), kerbMaterial()),
+  ]) {
+    mesh.receiveShadow = true;
+    baked?.apply(mesh.material, "ribbon");
+    group.add(mesh);
+  }
 
   const barriers = new THREE.Mesh(
     buildBarrierGeometry(world.barriers, frame),
