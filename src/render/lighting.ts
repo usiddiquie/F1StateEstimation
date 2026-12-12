@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 const SHADOW_MAP_SIZE = 4096;
 /** direction the sunlight comes from (three.js axes: x east, y up, z south) */
-const SUN_FROM = new THREE.Vector3(-0.55, 0.6, 0.45).normalize(); // about 40° above the south-west horizon
+export const SUN_FROM = new THREE.Vector3(-0.55, 0.6, 0.45).normalize(); // about 40° above the south-west horizon
 /** the shadow camera sits this far from what it looks at, and sees this deep a slab around it [m] */
 const SUN_DISTANCE = 3000;
 const DEPTH_RANGE = 5000;

@@ -7,6 +7,7 @@ import { EstimatesView } from "./render/estimatesView";
 import { LidarView } from "./render/lidarView";
 import { SceneFrame } from "./render/frame";
 import { buildRacingLineMesh } from "./render/racingLineMesh";
+import { BakedLighting } from "./render/bakedLighting";
 import { buildTrackScene } from "./render/trackScene";
 import { View } from "./render/view";
 import { MAX_LIDAR_BEAMS } from "./sim/sensors/lidar";
@@ -29,7 +30,8 @@ async function main() {
   const frame = new SceneFrame(Math.min(...json.centerline.z));
 
   const view = new View(document.body);
-  view.scene.add(buildTrackScene(world, frame));
+  const baked = await BakedLighting.load(json.id);
+  view.scene.add(buildTrackScene(world, frame, baked));
   const racingLine = buildRacingLineMesh(world, frame);
   view.scene.add(racingLine);
 

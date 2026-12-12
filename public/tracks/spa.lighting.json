@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "track": "spa",
+  "sun": [
+    -0.5913636636275174,
+    0.6451239966845643,
+    0.48384299751342325
+  ],
+  "geometryHash": "ed541167",
+  "ribbon": {
+    "length": 7002.006697459505,
+    "texel": 0.15,
+    "latMin": -14.25,
+    "latMax": 14.25,
+    "pad": 8,
+    "chunkTexels": 4080,
+    "chunkRows": 206,
+    "chunks": 12,
+    "width": 4096,
+    "height": 2472
+  },
+  "terrain": {
+    "xMin": -545.681,
+    "xMax": 1028.107,
+    "zMin": -393.716,
+    "zMax": 1974.58,
+    "width": 1574,
+    "height": 2369
+  },
+  "barrierVertices": 195888
+}

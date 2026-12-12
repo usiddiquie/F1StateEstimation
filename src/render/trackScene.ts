@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { World } from "../sim/world";
 import { buildBarrierGeometry } from "./barrierMesh";
+import type { BakedLighting } from "./bakedLighting";
 import type { SceneFrame } from "./frame";
 import { buildPlatformGeometry } from "./platformMesh";
 import { buildRoadGeometry } from "./roadMesh";
@@ -17,8 +18,13 @@ const COLORS = {
   platformSides: 0xdedbd3,
 };
 
-/** All static meshes of the track scene: road, run-off, barriers and the platform. */
-export function buildTrackScene(world: World, frame: SceneFrame): THREE.Group {
+/**
+ * All static meshes of the track scene: road, run-off, barriers and the platform.
+ *
+ * Their shadows and ambient occlusion are baked (see BakedLighting), so none of
+ * them casts a live shadow. They still receive the car's.
+ */
+export function buildTrackScene(world: World, frame: SceneFrame, baked: BakedLighting | null): THREE.Group {
   const group = new THREE.Group();
 
   const road = new THREE.Mesh(
@@ -34,6 +40,7 @@ export function buildTrackScene(world: World, frame: SceneFrame): THREE.Group {
     }),
   );
   road.receiveShadow = true;
+  baked?.apply(road.material, "ribbon");
   group.add(road);
 
   // the run-off between road and barriers, in the ground's colour
@@ -48,24 +55,26 @@ export function buildTrackScene(world: World, frame: SceneFrame): THREE.Group {
     }),
   );
   runoff.receiveShadow = true;
+  baked?.apply(runoff.material, "ribbon");
   group.add(runoff);
 
   const barriers = new THREE.Mesh(
     buildBarrierGeometry(world.barriers, frame),
     new THREE.MeshStandardMaterial({ color: COLORS.barrier, roughness: 0.7 }),
   );
-  barriers.castShadow = true;
   barriers.receiveShadow = true;
+  if (baked?.attachToBarriers(barriers.geometry)) baked.apply(barriers.material, "vertex");
   group.add(barriers);
 
   const platform = buildPlatformGeometry(world, frame);
   const top = new THREE.Mesh(platform.top, new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 1 }));
-  top.castShadow = true; // hills shade the valleys when the sun is low
   top.receiveShadow = true;
+  baked?.apply(top.material, "terrain");
   group.add(top);
   const sides = new THREE.Mesh(platform.sides, new THREE.MeshStandardMaterial({ color: COLORS.platformSides, roughness: 1 }));
   sides.receiveShadow = true;
   group.add(sides);
 
+  baked?.check([road.geometry, runoff.geometry, barriers.geometry, top.geometry]);
   return group;
 }
