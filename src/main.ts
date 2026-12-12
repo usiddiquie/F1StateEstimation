@@ -8,6 +8,7 @@ import { LidarView } from "./render/lidarView";
 import { SceneFrame } from "./render/frame";
 import { buildRacingLineMesh } from "./render/racingLineMesh";
 import { BakedLighting } from "./render/bakedLighting";
+import { buildEnvironment } from "./render/sky";
 import { buildTrackScene } from "./render/trackScene";
 import { View } from "./render/view";
 import { MAX_LIDAR_BEAMS } from "./sim/sensors/lidar";
@@ -46,6 +47,7 @@ async function main() {
   };
   resetCar();
   const carMesh = await CarMesh.load(sim.options.car, frame);
+  carMesh.setEnvironment(buildEnvironment(view.renderer));
   view.scene.add(carMesh.group);
   const rig = new CameraRig(view);
   rig.setMode("chase");

@@ -7,6 +7,8 @@ import { CAR_ORDER } from "./estimatesView";
 import type { SceneFrame } from "./frame";
 
 const MODEL_URL = "/models/race_car.glb";
+/** the model's painted materials: given a glossy clear coat over their colour */
+const PAINTS = new Set(["RC_Paint", "RC_LightRed"]);
 
 /**
  * The car, drawn from the glTF model in public/models (made in Blender; see
@@ -32,6 +34,7 @@ export class CarMesh {
   private readonly frame: SceneFrame;
   private readonly wheelRadius: number;
   private readonly sunlight = { value: 1 };
+  private readonly materials = new Set<THREE.Material>();
   private rolled = 0;
 
   static async load(p: VehicleParams, frame: SceneFrame): Promise<CarMesh> {
@@ -60,9 +63,15 @@ export class CarMesh {
     model.position.x = (p.cgToFront - p.cgToRear) / 2; // midway between the axles
     this.group.add(model);
 
-    const materials = new Set<THREE.Material>();
+    const materials = this.materials;
+    const coated = new Map<THREE.Material, THREE.Material>();
     this.group.traverse((o) => {
       if (!(o as THREE.Mesh).isMesh) return;
+      const mesh = o as THREE.Mesh;
+      if (!Array.isArray(mesh.material) && PAINTS.has(mesh.material.name)) {
+        if (!coated.has(mesh.material)) coated.set(mesh.material, clearCoated(mesh.material as THREE.MeshStandardMaterial));
+        mesh.material = coated.get(mesh.material)!;
+      }
       o.castShadow = o.receiveShadow = true;
       // over the filters' ellipses and dots (see estimatesView). Only on
       // meshes: three.js sorts first by the nearest group's renderOrder
@@ -72,6 +81,20 @@ export class CarMesh {
     });
     for (const m of materials) shadeSunBy(m, this.sunlight);
     this.group.add(contactShadow(new THREE.Box3().setFromObject(model)));
+  }
+
+  /**
+   * Reflect `env` (see buildEnvironment) in the car's paint, glass and rims.
+   * The sky light already lights the car evenly, so the reflection's own
+   * diffuse light is turned down to `intensity`, enough for the shine to show.
+   */
+  setEnvironment(env: THREE.Texture, intensity = 0.35): void {
+    for (const m of this.materials) {
+      if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+      m.envMap = env;
+      m.envMapIntensity = intensity;
+      m.needsUpdate = true;
+    }
   }
 
   /** How much sun reaches the car, 0 to 1: less in the shade of a barrier or a hill. */
@@ -89,6 +112,16 @@ export class CarMesh {
     this.rolled -= distance / this.wheelRadius;
     for (const wheel of this.wheels) wheel.rotation.z = this.rolled;
   }
+}
+
+/** Car paint: the model's colour under a glossy clear coat, which mirrors the sky. */
+function clearCoated(m: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial {
+  const p = new THREE.MeshPhysicalMaterial();
+  THREE.MeshStandardMaterial.prototype.copy.call(p, m);
+  p.roughness = 0.45;
+  p.clearcoat = 1;
+  p.clearcoatRoughness = 0.06;
+  return p;
 }
 
 /** how far the dark patch reaches beyond the car's outline [m] */
