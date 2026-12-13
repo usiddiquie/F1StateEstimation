@@ -19,9 +19,11 @@ const HAZE_FAR = 16_000;
 const EXPOSURE = 1.15;
 /**
  * Bloom: light above THRESHOLD (linear, before exposure) spills softly over its
- * surroundings. The sky is brighter than that (see SKY.brightness) and sunlit
- * surfaces are not, even white paint, so the sky glows round the hills and the
- * car while the ground stays crisp; so do sun glints on the car and barriers.
+ * surroundings. The band of sky along the horizon is brighter than that (see
+ * SKY.horizonGlow); sunlit surfaces are not, even white paint, nor is the blue
+ * sky higher up, so the skyline glows round the hills and the car while the
+ * ground stays crisp; so do sun glints on the car and barriers, and, faintly,
+ * the brightest sunlit cloud tops.
  */
 const BLOOM = { threshold: 1.1, strength: 0.08, radius: 0 };
 /** the sky's radius: inside the camera's far plane, outside everything else [m] */

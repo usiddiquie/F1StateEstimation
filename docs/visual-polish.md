@@ -41,11 +41,15 @@ What was done, and what is left. Nothing here affects the simulation.
    the grass's large patches are also turned, so no tiling grid shows from
    high up.
 5. **A brighter sky, and bloom** (src/render/sky.ts, view.ts, lighting.ts).
-   Above the horizon the sky is drawn 2.2× its colours, so it is brighter
-   than any sunlit surface, even white paint; the sun, the sky light and the
-   exposure went up to suit the darker ground. That separation is what makes
-   bloom work: its threshold (1.1, linear) catches the sky and sun glints but
-   not the ground, so the skyline glows softly while the track stays crisp.
+   Above the horizon the sky is drawn 1.2× its colours, and a narrow band
+   along the horizon up to 2.1×, so that band is brighter than any sunlit
+   surface, even white paint; the sun, the sky light and the exposure went up
+   to suit the darker ground. That separation is what makes bloom work: its
+   threshold (1.1, linear) catches the horizon band and sun glints but not the
+   ground, so the skyline glows softly while the track stays crisp. (The whole
+   sky was once 2.2×: tone mapping then washed its blue and its clouds out to
+   near white, so the extra brightness is now kept to the band, where the
+   clouds have already faded into the haze.)
    Kept weak and tight, and drawn at half resolution: no measurable cost here
    (still at 120 Hz). The haze fades to the horizon's plain colour, so far
    hills stay a shade darker than the sky behind them.
@@ -71,7 +75,8 @@ What was done, and what is left. Nothing here affects the simulation.
 7. **Clouds** (src/render/sky.ts). Painted on the sky dome, not objects:
    the surfaces' noise texture laid on a flat layer overhead, its peaks drawn
    as cloud, shaded by comparing the density a step towards the sun (lit
-   edges, grey undersides), faded into the horizon's haze. Four texture
+   edges, grey undersides), faded into the horizon's haze. Their sunlit tops
+   are brighter than the blue round them, as real clouds are. Four texture
    lookups per sky pixel, no draw calls; the car's reflections get them free,
    since the environment map is made from the same dome.
 8. **Trees** (src/render/trees.ts). About 16,700 low-poly conifers and

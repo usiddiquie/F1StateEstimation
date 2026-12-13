@@ -8,14 +8,22 @@ export const SKY = {
   ground: new THREE.Color(0xd8d4cb),
   /** a pale, warm haze along the horizon, the same as the page's background */
   horizon: new THREE.Color(0xe8e0d4),
-  /** straight up: a soft, slightly greyed blue */
-  zenith: new THREE.Color(0x93adc8),
+  /** straight up: a clear, mid blue */
+  zenith: new THREE.Color(0x5f8fc9),
   /**
    * The sky above the horizon is this many times brighter than its colours:
-   * brighter than any sunlit surface, so it reads as the light source it is,
-   * and so bloom can pick it out (see View) without catching the ground.
+   * a little brighter than sunlit surfaces, so it reads as the light source it
+   * is, but not so bright that tone mapping washes its blue and its clouds out
+   * to white.
    */
-  brightness: 2.2,
+  brightness: 1.2,
+  /**
+   * Added to `brightness` in a narrow band just above the horizon, fading out
+   * by about 6° up: the one part of the sky bright enough for bloom (see View)
+   * to catch, so the skyline glows round hills and the car. The clouds have
+   * already faded into the haze there, so the glow costs them no detail.
+   */
+  horizonGlow: 0.9,
 };
 
 /**
@@ -34,14 +42,14 @@ export const CLOUDS = {
   /** noise tiles across a stretch of the layer as wide as the layer is high: bigger means smaller clouds */
   scale: 0.35,
   /** noise above this (0 to 1, mean 0.5) is cloud; higher means fewer clouds */
-  cover: 0.55,
+  cover: 0.53,
   /** how far above `cover` a cloud is fully opaque: the softness of its edges */
-  softness: 0.06,
+  softness: 0.08,
   /** sunlit tops and shaded undersides, before the sky's brightness */
   lit: new THREE.Color(0xfffaf2),
-  shade: new THREE.Color(0x8e98a8),
-  /** times SKY.brightness: clouds a little dimmer than the brightest sky, so bloom doesn't swallow them */
-  brightness: 0.8,
+  shade: new THREE.Color(0x9aa3b3),
+  /** times SKY.brightness: sunlit tops brighter than the blue round them, as real clouds are */
+  brightness: 1.15,
 };
 
 /**
@@ -56,6 +64,7 @@ export function buildSkyDome(radius: number): THREE.Mesh {
       horizon: { value: SKY.horizon },
       zenith: { value: SKY.zenith },
       brightness: { value: SKY.brightness },
+      horizonGlow: { value: SKY.horizonGlow },
       noise: { value: noiseTexture() },
       sunFrom: { value: SUN_FROM },
       cloudScale: { value: CLOUDS.scale },
@@ -73,7 +82,7 @@ export function buildSkyDome(radius: number): THREE.Mesh {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 ground, horizon, zenith;
-      uniform float brightness;
+      uniform float brightness, horizonGlow;
       uniform sampler2D noise;
       uniform vec3 sunFrom;
       uniform float cloudScale, cloudCover, cloudSoftness, cloudBrightness;
@@ -120,8 +129,10 @@ export function buildSkyDome(radius: number): THREE.Mesh {
           }
         }
 
-        // full brightness from just above the horizon; the ground below stays as it is
-        c *= mix(1.0, brightness, smoothstep(-0.01, 0.02, up));
+        // full brightness from just above the horizon, brightest in a band along
+        // it (see SKY.horizonGlow); the ground below stays as it is
+        float glow = horizonGlow * (1.0 - smoothstep(0.0, 0.1, up));
+        c *= mix(1.0, brightness + glow, smoothstep(-0.01, 0.02, up));
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
