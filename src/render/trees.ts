@@ -26,8 +26,8 @@ export const TREES = {
    * trees: this dense from the clearance out to `beltWidth` beyond it, then
    * thinning to nothing over `beltFade`.
    */
-  beltDensity: 0.8,
-  beltWidth: 40,
+  beltDensity: 1,
+  beltWidth: 50,
   beltFade: 40,
   /**
    * The belt's clumps and clearings: the noise texture's medium blotches over
@@ -38,12 +38,19 @@ export const TREES = {
   beltFrom: 0.4,
   beltTo: 0.55,
   beltSparse: 0.35,
-  /** woods away from the track: the noise texture's large patches over a tile this wide, dense between these two values... */
+  /** woods behind the belt: the noise texture's large patches over a tile this wide, dense between these two values... */
   forestTile: 2600,
   forestFrom: 0.5,
   forestTo: 0.6,
-  /** ...but only this dense at most, so most of the trees are near the track */
+  /** ...but only this dense at most... */
   forestDensity: 0.3,
+  /**
+   * ...and only near the track: full from the clearance out to `forestNear`
+   * beyond it, gone by `forestFar`, so no trees are spent on ground nobody
+   * sees from the car
+   */
+  forestNear: 60,
+  forestFar: 180,
   /** the chance of a lone tree in open ground */
   scattered: 0.015,
   /** the share of trees that are broadleaf; the rest are conifers */
@@ -84,7 +91,7 @@ export interface Tree {
 
 /**
  * Scatter trees over the ground: a belt of woods along the track, thinner
- * woods away from it where the forest noise is high, a few lone trees
+ * woods behind it where the forest noise is high, a few lone trees
  * elsewhere, none right by the track or at the platform's edge.
  */
 export function placeTrees(world: World): Tree[] {
@@ -92,12 +99,15 @@ export function placeTrees(world: World): Tree[] {
   const forest = noiseSampler(2, TREES.forestTile);
   const clumps = noiseSampler(1, TREES.beltTile);
   const beltReach = TREES.clearance + TREES.beltWidth + TREES.beltFade;
+  const woodsReach = TREES.clearance + TREES.forestFar;
   const c = world.track.json.centerline;
   const widest = Math.max(...c.widthLeft, ...c.widthRight);
   const m = LAYOUT.platformMargin - TREES.edge;
   const xMin = Math.min(...c.x) - m, xMax = Math.max(...c.x) + m;
   const yMin = Math.min(...c.y) - m, yMax = Math.max(...c.y) + m;
   const step = TREES.spacing;
+  const nearBelt = nearTrackMask(c, xMin, yMin, xMax, yMax, widest + beltReach);
+  const nearWoods = nearTrackMask(c, xMin, yMin, xMax, yMax, widest + Math.max(beltReach, woodsReach));
   const trees: Tree[] = [];
   for (let y0 = yMin; y0 < yMax; y0 += step) {
     for (let x0 = xMin; x0 < xMax; x0 += step) {
@@ -112,8 +122,12 @@ export function placeTrees(world: World): Tree[] {
       const shade = 0.8 + 0.35 * random.uniform();
       const hue = random.uniform();
       if (x > xMax || y > yMax) continue;
-      let density = Math.max(TREES.scattered, TREES.forestDensity * smoothstep(TREES.forestFrom, TREES.forestTo, forest(x, y)));
-      const near = world.index.projectWithin(x, y, widest + beltReach);
+      let density = TREES.scattered;
+      const forested = TREES.forestDensity * smoothstep(TREES.forestFrom, TREES.forestTo, forest(x, y));
+      // looking for the track far afield is slow, so only as far as there could be trees
+      const near = forested > 0
+        ? nearWoods(x, y) ? world.index.projectWithin(x, y, widest + Math.max(beltReach, woodsReach)) : null
+        : nearBelt(x, y) ? world.index.projectWithin(x, y, widest + beltReach) : null;
       if (near) {
         const p = world.track.at(near.s);
         // how far beyond the clearance from the road's edge
@@ -121,7 +135,8 @@ export function placeTrees(world: World): Tree[] {
         if (out < 0) continue;
         const clump = THREE.MathUtils.lerp(TREES.beltSparse, 1, smoothstep(TREES.beltFrom, TREES.beltTo, clumps(x, y)));
         const belt = TREES.beltDensity * clump * (1 - smoothstep(TREES.beltWidth, TREES.beltWidth + TREES.beltFade, out));
-        density = Math.max(density, belt);
+        const woods = forested * (1 - smoothstep(TREES.forestNear, TREES.forestFar, out));
+        density = Math.max(density, belt, woods);
       }
       if (keep >= density) continue;
       trees.push({
@@ -269,6 +284,35 @@ function smoothBlob(radius: number): THREE.BufferGeometry {
     nor.setXYZ(i, v.x, v.y, v.z);
   }
   return g;
+}
+
+/**
+ * Whether the centreline may come within `reach` of (x, y): false only where
+ * it surely doesn't, from a coarse grid stamped round every centreline point,
+ * so the far ground skips the (slow) search for the nearest point of track.
+ */
+function nearTrackMask(c: { x: number[]; y: number[] }, xMin: number, yMin: number, xMax: number, yMax: number, reach: number): (x: number, y: number) => boolean {
+  const cell = 20;
+  const nx = Math.ceil((xMax - xMin) / cell) + 1, ny = Math.ceil((yMax - yMin) / cell) + 1;
+  const mask = new Uint8Array(nx * ny);
+  // a cell is marked if any of it is within reach of a point; the points are
+  // 2 m apart, so add a margin for the track between them
+  const r = reach + cell * Math.SQRT1_2 + 2;
+  for (let k = 0; k < c.x.length; k++) {
+    const i0 = Math.max(0, Math.floor((c.x[k] - r - xMin) / cell)), i1 = Math.min(nx - 1, Math.floor((c.x[k] + r - xMin) / cell));
+    const j0 = Math.max(0, Math.floor((c.y[k] - r - yMin) / cell)), j1 = Math.min(ny - 1, Math.floor((c.y[k] + r - yMin) / cell));
+    for (let j = j0; j <= j1; j++) {
+      const dy = yMin + (j + 0.5) * cell - c.y[k];
+      for (let i = i0; i <= i1; i++) {
+        const dx = xMin + (i + 0.5) * cell - c.x[k];
+        if (dx * dx + dy * dy <= r * r) mask[j * nx + i] = 1;
+      }
+    }
+  }
+  return (x, y) => {
+    const i = Math.floor((x - xMin) / cell), j = Math.floor((y - yMin) / cell);
+    return i < 0 || j < 0 || i >= nx || j >= ny || mask[j * nx + i] === 1;
+  };
 }
 
 /**
