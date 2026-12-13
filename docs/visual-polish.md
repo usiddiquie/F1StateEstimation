@@ -35,11 +35,12 @@ What was done, and what is left. Nothing here affects the simulation.
 4. **Coloured, textured surfaces** (src/render/surfaces.ts): dark asphalt,
    a red-brown run-off, silver barriers, grass beyond them and soil on the
    platform's sides. No image files: one 256² tileable noise texture is made
-   at startup (~10 ms) and each surface samples it 3–5 times at unrelated
+   at startup (~10 ms) and each surface samples it 3–7 times at unrelated
    scales in world coordinates, for a tint, a roughness change and a bump.
    Mipmapped and used linearly, so far away it averages to the plain colour;
-   the grass's large patches are also turned, so no tiling grid shows from
-   high up.
+   the grass's large patches are also turned, and its soft light spots
+   (a 40 m tile) are turned and slowly warped, so no tiling grid or repeat
+   shows from high up.
 5. **A brighter sky, and bloom** (src/render/sky.ts, view.ts, lighting.ts).
    Above the horizon the sky is drawn 1.2× its colours, and a narrow band
    along the horizon up to 2.1×, so that band is brighter than any sunlit

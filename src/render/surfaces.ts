@@ -29,10 +29,10 @@ export const SURFACE_COLORS = {
 };
 
 /**
- * How much of the grass is light spots, on average (smoothstep(0.03, 0.25, g)
+ * How much of the grass is light spots, on average (smoothstep(-0.15, 0.3, g)
  * over the noise texture's g channel): what a spot fades to when too small to see.
  */
-const GRASS_SPOT_MEAN = 0.222;
+const GRASS_SPOT_MEAN = 0.35;
 
 type Kind = "asphalt" | "runoff" | "grass" | "barrier" | "soil";
 
@@ -60,28 +60,32 @@ const BODIES: Record<Kind, string> = {
     vec4 l = noiseAt(p.xz / 61.0 + vec2(0.42, 0.66));
     tint = (1.0 + 0.8 * f.r + 0.6 * f.a) * (1.0 + 0.7 * m.g) * (vec3(1.0) + l.b * vec3(0.5, -0.1, -0.35));
     bump = 0.002 * (f.r + f.a);`,
-  // blades in the grain, light spots a metre or two across, then drier yellow
-  // patches and lusher dark ones
+  // blades in a faint grain, soft light spots several metres across, then
+  // drier yellow patches and lusher dark ones, which carry most of the contrast
   grass: /* glsl */ `
     // the large patches are two samples, at unrelated scales and one turned
     // 37°, so their tiles don't line up into a grid seen from high up
     vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p.xz;
-    vec2 mUv = p.xz / 6.7 + vec2(0.29, 0.61);
+    // the spots' tile (40 m, turned 23°) is pushed about by a slow warp of a
+    // few metres, so the same shapes don't come back in rows (a faster or
+    // stronger warp streaks them like marble)
+    vec2 warp = vec2(noiseAt(p.xz / 191.0 + vec2(0.59, 0.07)).b, noiseAt(q / 157.0 + vec2(0.21, 0.44)).b);
+    vec2 mUv = mat2(0.92, -0.39, 0.39, 0.92) * p.xz / 40.0 + 0.4 * warp + vec2(0.29, 0.61);
     vec4 f = noiseAt(p.xz / 1.1);
     vec4 m = noiseAt(mUv);
     vec4 l = noiseAt(p.xz / 53.0 + vec2(0.83, 0.37));
     vec4 l2 = noiseAt(q / 149.0 + vec2(0.47, 0.13));
     vec4 xl = noiseAt(q / 557.0 + vec2(0.17, 0.91));
-    // the spots: the tops of the medium blotches, about a fifth of the grass.
+    // the spots: the upper part of the medium blotches, with wide soft edges.
     // Not linear in the noise, so where they shrink below a few pixels they
     // fade to their average (GRASS_SPOT_MEAN) instead of to nothing.
-    float spot = smoothstep(0.03, 0.25, m.g);
+    float spot = smoothstep(-0.15, 0.3, m.g);
     float texels = 256.0 * max(fwidth(mUv.x), fwidth(mUv.y));
     spot = mix(spot, ${GRASS_SPOT_MEAN.toFixed(3)}, smoothstep(2.0, 8.0, texels));
-    float shade = 1.0 + 1.0 * f.r + 0.4 * f.a + 0.4 * m.g;
-    tint = shade * (vec3(1.0) + spot * vec3(0.45, 0.4, 0.22))
-      * (vec3(1.0) + (0.5 * l.b + 0.6 * l2.b + 0.7 * xl.b) * vec3(0.6, 0.25, -0.3));
-    bump = 0.004 * (f.r + 0.5 * m.g);`,
+    float shade = 1.0 + 0.5 * f.r + 0.25 * f.a + 0.15 * m.g;
+    tint = shade * (vec3(1.0) + spot * vec3(0.2, 0.18, 0.08))
+      * (vec3(1.0) + (0.9 * l.b + 1.0 * l2.b + 1.0 * xl.b) * vec3(0.6, 0.3, -0.3));
+    bump = 0.003 * (f.r + 0.5 * m.g);`,
   // brushed metal: streaks along the wall, faint smudges
   barrier: /* glsl */ `
     vec4 s = wallNoise(p, wn, vec2(7.0, 0.3));
