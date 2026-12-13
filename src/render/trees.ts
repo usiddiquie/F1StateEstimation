@@ -21,10 +21,29 @@ export const TREES = {
   clearance: LAYOUT.barrierGap + LAYOUT.barrierThickness + LAYOUT.flatMargin + 3,
   /** nor nearer the platform's edge than this, so none hangs over it */
   edge: 6,
-  /** woods: the noise texture's large patches over a tile this wide, dense between these two values */
+  /**
+   * A belt of woods along the track, so from the car the view out is mostly
+   * trees: this dense from the clearance out to `beltWidth` beyond it, then
+   * thinning to nothing over `beltFade`.
+   */
+  beltDensity: 0.8,
+  beltWidth: 40,
+  beltFade: 40,
+  /**
+   * The belt's clumps and clearings: the noise texture's medium blotches over
+   * a tile this wide, from `beltSparse` of the full density where they are
+   * lowest (below `beltFrom`) to all of it (above `beltTo`).
+   */
+  beltTile: 1700,
+  beltFrom: 0.4,
+  beltTo: 0.55,
+  beltSparse: 0.35,
+  /** woods away from the track: the noise texture's large patches over a tile this wide, dense between these two values... */
   forestTile: 2600,
   forestFrom: 0.5,
   forestTo: 0.6,
+  /** ...but only this dense at most, so most of the trees are near the track */
+  forestDensity: 0.3,
   /** the chance of a lone tree in open ground */
   scattered: 0.015,
   /** the share of trees that are broadleaf; the rest are conifers */
@@ -64,12 +83,15 @@ export interface Tree {
 }
 
 /**
- * Scatter trees over the ground: woods where the forest noise is high, a few
- * lone trees elsewhere, none near the track or the platform's edge.
+ * Scatter trees over the ground: a belt of woods along the track, thinner
+ * woods away from it where the forest noise is high, a few lone trees
+ * elsewhere, none right by the track or at the platform's edge.
  */
 export function placeTrees(world: World): Tree[] {
   const random = new Random(TREES.seed);
-  const forest = forestDensity();
+  const forest = noiseSampler(2, TREES.forestTile);
+  const clumps = noiseSampler(1, TREES.beltTile);
+  const beltReach = TREES.clearance + TREES.beltWidth + TREES.beltFade;
   const c = world.track.json.centerline;
   const widest = Math.max(...c.widthLeft, ...c.widthRight);
   const m = LAYOUT.platformMargin - TREES.edge;
@@ -90,13 +112,18 @@ export function placeTrees(world: World): Tree[] {
       const shade = 0.8 + 0.35 * random.uniform();
       const hue = random.uniform();
       if (x > xMax || y > yMax) continue;
-      const density = Math.max(TREES.scattered, smoothstep(TREES.forestFrom, TREES.forestTo, forest(x, y)));
-      if (keep >= density) continue;
-      const near = world.index.projectWithin(x, y, widest + TREES.clearance);
+      let density = Math.max(TREES.scattered, TREES.forestDensity * smoothstep(TREES.forestFrom, TREES.forestTo, forest(x, y)));
+      const near = world.index.projectWithin(x, y, widest + beltReach);
       if (near) {
         const p = world.track.at(near.s);
-        if (Math.abs(near.lateral) < (near.lateral >= 0 ? p.widthLeft : p.widthRight) + TREES.clearance) continue;
+        // how far beyond the clearance from the road's edge
+        const out = Math.abs(near.lateral) - (near.lateral >= 0 ? p.widthLeft : p.widthRight) - TREES.clearance;
+        if (out < 0) continue;
+        const clump = THREE.MathUtils.lerp(TREES.beltSparse, 1, smoothstep(TREES.beltFrom, TREES.beltTo, clumps(x, y)));
+        const belt = TREES.beltDensity * clump * (1 - smoothstep(TREES.beltWidth, TREES.beltWidth + TREES.beltFade, out));
+        density = Math.max(density, belt);
       }
+      if (keep >= density) continue;
       trees.push({
         kind: broadleaf ? "broadleaf" : "conifer",
         x,
@@ -244,13 +271,16 @@ function smoothBlob(radius: number): THREE.BufferGeometry {
   return g;
 }
 
-/** How wooded the ground is at simulation (x, y), 0 to 1: the noise texture's large patches (b), bilinear. */
-function forestDensity(): (x: number, y: number) => number {
+/**
+ * The noise texture's channel `channel` (1: medium blotches, 2: large patches)
+ * at simulation (x, y), one tile per `tile` metres, 0 to 1, bilinear.
+ */
+function noiseSampler(channel: number, tile: number): (x: number, y: number) => number {
   const size = 256;
   const noise = makeNoise(size);
-  const at = (i: number, j: number) => noise[((((j % size) + size) % size) * size + (((i % size) + size) % size)) * 4 + 2] / 255;
+  const at = (i: number, j: number) => noise[((((j % size) + size) % size) * size + (((i % size) + size) % size)) * 4 + channel] / 255;
   return (x, y) => {
-    const u = (x / TREES.forestTile) * size, v = (y / TREES.forestTile) * size;
+    const u = (x / tile) * size, v = (y / tile) * size;
     const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
     const top = at(i, j) * (1 - fu) + at(i + 1, j) * fu;
     const bottom = at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu;

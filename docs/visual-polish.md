@@ -80,10 +80,13 @@ What was done, and what is left. Nothing here affects the simulation.
    are brighter than the blue round them, as real clouds are. Four texture
    lookups per sky pixel, no draw calls; the car's reflections get them free,
    since the environment map is made from the same dome.
-8. **Trees** (src/render/trees.ts). About 16,700 low-poly conifers and
-   broadleaf trees (about 60 triangles each), woods where the large noise
-   patches are high, a few lone trees elsewhere, none within 15.5 m of the
-   road edge (beyond the barrier and the flat ground behind it). Placement
+8. **Trees** (src/render/trees.ts). About 11,700 low-poly conifers and
+   broadleaf trees (about 60 triangles each). Most stand in a belt of woods
+   along the track, dense for 40 m beyond the clearance and thinning over
+   the next 40 m, in clumps and clearings, so from the car the view out is
+   mostly trees; thinner woods further out where the large noise patches are
+   high, a few lone trees elsewhere, none within 15.5 m of the road edge
+   (beyond the barrier and the flat ground behind it). Placement
    is seeded, so the page and the bake agree. One instanced mesh per kind
    per 400 m chunk (60 meshes) so chunks out of view are skipped; Lambert,
    no live shadows. Their shadows and the shade under the woods are baked
